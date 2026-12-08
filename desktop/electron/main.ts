@@ -4,6 +4,8 @@ import * as fs from 'fs';
 import { spawn, ChildProcess } from 'child_process';
 import { autoUpdater } from 'electron-updater';
 
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
 let mainWindow: BrowserWindow | null = null;
 let pythonProcess: ChildProcess | null = null;
 let pythonPort: number = 0;
@@ -145,6 +147,7 @@ async function createWindow() {
     : path.join(process.resourcesPath, 'app', 'landing.html');
 
   await mainWindow.loadFile(landingPath);
+  mainWindow.webContents.setAudioMuted(false);
 
   mainWindow.once('ready-to-show', () => {
     mainWindow?.show();

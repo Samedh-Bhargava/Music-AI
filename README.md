@@ -14,6 +14,8 @@ The first build downloads Python dependencies, the Basic Pitch model package, an
 
 Open `index.html` directly if you only need the score editor. The analysis server address is not user-configurable; when served by Docker or a hosted deployment, the app connects to that same server.
 
+Run the backend tests with `python -m unittest discover -s server -p "test_*.py"` (or `npm test`). Analysis runs as background jobs: `POST /api/jobs` returns a job id immediately, `GET /api/jobs/{id}` reports stage/percent/ETA/result, and `POST /api/jobs/{id}/cancel` cancels queued work.
+
 ## Included features
 
 - Create, edit, play, and save scores in this browser.
@@ -26,15 +28,15 @@ Open `index.html` directly if you only need the score editor. The analysis serve
 - Enter notes or import/export MusicXML and Sonora JSON.
 - Import score photographs or PDFs. The server calls the Audiveris OMR command-line application and imports its MusicXML output.
 - MusicXML import preserves all instrument parts and exported measures, including empty trailing measures. The editor currently combines parts into one editable note list, so part identity and separate instrument playback are not retained.
-- Transcribe WAV, MP3, M4A, FLAC, OGG, and AIFF audio files with Spotify Basic Pitch using stricter onset/frame and note-length settings. There is no application-defined duration or file-size cutoff; available server storage, memory, and host limits remain the practical boundary.
+- Transcribe WAV, MP3, M4A, FLAC, OGG, and AIFF audio files with Spotify Basic Pitch using stricter onset/frame and note-length settings. Uploads are limited by default (100 MB, 15 minutes of audio/video, 20 PDF pages — all configurable; see Configuration).
 - The Studio has no application-defined note or measure cap. The **Measures** field supports free-handed completion of incomplete recognition results or scores with skipped/resting passages.
-- Heavy score/audio/video analysis runs one job at a time to limit memory pressure. If another job is active, Sonora returns a clear “try again shortly” message instead of queuing more work.
-- Cloud requests have a 15-second timeout and analysis requests have a 15-minute browser timeout. If an individual saved score is damaged, it is skipped without preventing the other scores from loading.
-- Transcribe user-provided MP4, MOV, M4V, MKV, WebM, and AVI performance videos by extracting their audio locally with FFmpeg. There is no application-defined duration or file-size cutoff.
+- Heavy score/audio/video analysis runs as background jobs (`POST /api/jobs`): the browser shows stage, percent, ETA, and queue position, and you can close the page and come back. Jobs queue instead of failing when the server is busy; concurrency is configurable (default 1).
+- Cloud requests have a 15-second timeout. If an individual saved score is damaged, it is skipped without preventing the other scores from loading.
+- Transcribe user-provided MP4, MOV, M4V, MKV, WebM, and AVI performance videos by extracting their audio locally with FFmpeg (same size/duration limits as audio).
 - Estimate measure timing using the tempo and meter selected in the Analyze dialog; notes are quantized to quarter-beat subdivisions.
 - Search recording and public archive catalogs through MusicBrainz and the Internet Archive.
 - Preview a YouTube video using its official embed and metadata endpoint.
-- Authorized YouTube links can also be downloaded or transcribed directly by **Discover**. The app requires an explicit owner/authorization confirmation and does not bypass restrictions or paid/copyright-protected content.
+- Authorized YouTube links can also be downloaded or transcribed directly by **Discover** when the operator enables it (`SONORA_ENABLE_YTDLP=true`; off by default). The app requires an explicit owner/authorization confirmation and does not bypass restrictions or paid/copyright-protected content.
 - Start an audio/video-to-score transcription from **Discover**. Choose a file you have the right to use. The server rejects mislabeled score files, unreadable score pages, videos without audio, and recordings with no detected notes. This is format and transcription validation, not an intent detector for prank/troll uploads.
 
 MusicBrainz and Internet Archive searches require an internet connection. Catalog results point to their original sources; check rights and availability there. Authorized YouTube downloads/transcriptions require the explicit confirmation shown in Discover. Sonora does not bypass paywalls or restrictions. Video processing uses FFmpeg and yt-dlp, included in the Docker image.
@@ -55,19 +57,56 @@ The app does not separate orchestral sources, perform harmonic verification with
 
 ## Deployment and privacy
 
-Uploaded image, PDF, audio, and video files are processed by the configured Sonora server and removed from its temporary directory after the request. Without a cloud account, scores are saved in browser local storage. With Supabase configured, score data is also stored in the signed-in account’s cloud library. Use **Export → Download Sonora backup (.json)** for a portable copy.
+Uploaded image, PDF, audio, and video files are processed by the configured Sonora server in a per-job temporary directory that is removed when the job finishes, fails, is cancelled, or expires (orphaned directories from a crash are swept on startup). Without a cloud account, scores are saved in browser local storage. With Supabase configured, score data is also stored in the signed-in account’s cloud library. Use **Export → Download Sonora backup (.json)** for a portable copy.
 
 The browser app and API are served from the same origin; cross-origin API calls are not enabled. Opening `index.html` directly is supported for score editing, but use the server URL for analysis and cloud-backed features. A damaged top-level local-storage library is not automatically replaced with the starter score; an unreadable individual score is skipped while the remaining library stays available.
 
-The Compose file binds only to `127.0.0.1`. Before exposing a server outside your computer:
+The Compose file binds only to `127.0.0.1`. The server also refuses to bind a non-loopback interface unless authentication is required (`SONORA_REQUIRE_AUTH=true`) or you explicitly set `SONORA_ALLOW_INSECURE_PUBLIC_BIND=true`. Before exposing a server outside your computer:
 
 1. Set `SONORA_REQUIRE_AUTH=true` in the deployment environment. This makes analysis and catalog endpoints verify the signed-in Supabase session.
 2. Put the service behind HTTPS and configure the Supabase Auth site URL/redirect allowlist for the public site URL.
 3. Configure host-level request limits and an always-on container with enough memory and CPU for Basic Pitch and Audiveris.
 4. Do not expose an unauthenticated analysis server to the public internet. The in-app developer controls are removed; the frontend uses its same-origin server.
+5. Keep `SONORA_ENABLE_YTDLP=false` (the default) unless you have reviewed the terms-of-service and copyright implications of downloading YouTube media. Even when enabled, Sonora requires an explicit authorization confirmation and does not bypass restrictions.
 
 The browser-facing Supabase publishable key is intentionally public and is not an authentication secret. The hosted backend checks Supabase access tokens when `SONORA_REQUIRE_AUTH=true`; keep the service behind HTTPS and apply request-size/rate limits at the host.
 
+## Configuration
+
+All settings are environment variables with conservative defaults (see `server/config.py`):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SONORA_REQUIRE_AUTH` | `false` | Require a signed-in Supabase session for analysis/catalog endpoints. Required for public binds. |
+| `SONORA_ALLOW_INSECURE_PUBLIC_BIND` | `false` | Deliberate override allowing a public bind without auth (not recommended). |
+| `SONORA_MAX_UPLOAD_MB` | `100` | Maximum upload size; rejected during streaming. |
+| `SONORA_MAX_AUDIO_SECONDS` | `900` | Maximum audio duration (ffprobe-verified). |
+| `SONORA_MAX_VIDEO_SECONDS` | `900` | Maximum video duration (ffprobe-verified). |
+| `SONORA_MAX_PDF_PAGES` | `20` | Maximum PDF pages per upload. |
+| `SONORA_MAX_IMAGE_DIMENSION` | `10000` | Maximum image width/height in pixels. |
+| `SONORA_MAX_PDF_DIMENSION` | `20000` | Maximum PDF page width/height in points. |
+| `SONORA_ANALYSIS_CONCURRENCY` | `1` | Parallel analysis workers. |
+| `SONORA_ANALYSIS_QUEUE_LIMIT` | `25` | Maximum queued+running jobs before new submissions get HTTP 429. |
+| `SONORA_JOB_RETENTION_SECONDS` | `3600` | How long finished jobs/results are kept. |
+| `SONORA_JOB_TEMP_DIR` | system temp | Root for per-job working directories. |
+| `SONORA_AUDIVERIS_TIMEOUT_SECONDS` | `300` | Audiveris wall-clock timeout. |
+| `SONORA_FFMPEG_TIMEOUT_SECONDS` | `300` | ffmpeg/ffprobe wall-clock timeout. |
+| `SONORA_YTDLP_TIMEOUT_SECONDS` | `180` | yt-dlp wall-clock timeout. |
+| `SONORA_SUBPROCESS_OUTPUT_LIMIT_KB` | `2048` | Cap on captured subprocess stdout/stderr. |
+| `SONORA_ENABLE_YTDLP` | `false` | Enable YouTube download/transcription. |
+
+`GET /api/health` reports the effective limits and feature flags.
+
+## Known limitations
+
+- Transcription is an estimate: notes are quantized to a quarter-beat grid, so triplets, 32nd notes, grace notes, and rubato may land on wrong positions. Tempo and meter are single values for the whole piece (no tempo/meter changes, ritardando, or fermatas).
+- The editor model is one flat note list: parts, staves, and voices from MusicXML imports are combined (staff 2 becomes left hand), and ties, tuplets, slurs, pedal markings, and clef changes are not preserved end to end.
+- Audio pitch spelling is always sharp-based and the key is reported as C major; there is no key detection.
+- Audiveris handles printed notation only; phone photos may need a flat, well-lit, high-resolution scan. There is no image preprocessing yet.
+- There is no automated accuracy measurement yet (evaluation harness is planned); treat every transcription as a draft to review and correct.
+- The Studio renders every measure into the DOM, so very large scores may be slow.
+- Playback uses synthesized Web Audio tones, not sampled instruments.
+
 ## Model versions and licenses
 
-The container uses Python 3.11, Basic Pitch 0.4.0, and the official Audiveris 5.7.0 Ubuntu 22.04 package. Basic Pitch is Apache-2.0; Audiveris is AGPL-3.0-or-later. Review their licenses and source-distribution obligations before redistributing a container that includes either program.
+The container uses Python 3.11, Basic Pitch 0.4.0, and the official Audiveris 5.7.0 Ubuntu 22.04 package (SHA-256 verified at build time). Basic Pitch is Apache-2.0; Audiveris is AGPL-3.0-or-later. Review their licenses and source-distribution obligations before redistributing a container that includes either program. See `THIRD_PARTY.md` for the full component list and `CHANGELOG.md` for release notes.

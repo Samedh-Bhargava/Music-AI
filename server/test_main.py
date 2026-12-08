@@ -235,7 +235,9 @@ class VideoApiTests(unittest.TestCase):
         }
         with patch("server.main.extract_video_audio", return_value=Path("extracted.wav")) as extract, patch(
             "server.main.transcribe_audio", return_value=(score, {"score": 0.9})
-        ) as transcribe:
+        ) as transcribe, patch("server.main.check_video_streams", return_value=1.0), patch(
+            "server.main.check_content_signature"
+        ):
             with TestClient(app) as client:
                 response = client.post(
                     "/api/analyze/video",

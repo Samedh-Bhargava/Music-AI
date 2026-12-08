@@ -2,8 +2,17 @@ services:
   sonora:
     build: .
     ports:
+      # Loopback-only by default. The server also refuses to bind a public
+      # interface without SONORA_REQUIRE_AUTH=true (see README).
       - "127.0.0.1:8000:8000"
     environment:
       AUDIVERIS_BIN: /opt/audiveris/bin/Audiveris
       SONORA_REQUIRE_AUTH: ${SONORA_REQUIRE_AUTH:-false}
+      SONORA_ENABLE_YTDLP: ${SONORA_ENABLE_YTDLP:-false}
+      SONORA_MAX_UPLOAD_MB: ${SONORA_MAX_UPLOAD_MB:-100}
+      SONORA_MAX_AUDIO_SECONDS: ${SONORA_MAX_AUDIO_SECONDS:-900}
+      SONORA_MAX_VIDEO_SECONDS: ${SONORA_MAX_VIDEO_SECONDS:-900}
+      SONORA_MAX_PDF_PAGES: ${SONORA_MAX_PDF_PAGES:-20}
+      SONORA_ANALYSIS_CONCURRENCY: ${SONORA_ANALYSIS_CONCURRENCY:-1}
+      SONORA_ANALYSIS_QUEUE_LIMIT: ${SONORA_ANALYSIS_QUEUE_LIMIT:-25}
     restart: unless-stopped

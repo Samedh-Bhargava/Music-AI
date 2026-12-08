@@ -212,6 +212,14 @@
     .dialog-foot { display: flex; justify-content: flex-end; gap: 7px; padding: 12px 18px; border-top: 1px solid #edf0ec; }
     .import-divider { color: #a0a8a2; font-size: 9px; text-align: center; }
     .error-text { min-height: 15px; color: var(--red); font-size: 10px; }
+    .analysis-progress { display: grid; gap: 7px; padding: 10px; border: 1px solid #edf0ec; border-radius: 7px; background: #fbfcfa; }
+    .analysis-progress[hidden] { display: none; }
+    .job-progress-track { height: 8px; overflow: hidden; border-radius: 999px; background: #e7ede6; }
+    .job-progress-track > span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--green); transition: width .3s ease; }
+    .analysis-progress p { margin: 0; color: #566158; font-size: 11px; line-height: 1.5; }
+    @media (prefers-reduced-motion: reduce) {
+      .job-progress-track > span { transition: none; }
+    }
     @media (max-width: 1080px) {
       .app { grid-template-columns: 190px minmax(0, 1fr); }
       .topbar { padding: 0 20px; }
@@ -262,16 +270,25 @@
       .sound-select { min-width: 80px; }
       .play-status { max-width: none; flex-basis: 100%; }
     }
+    .print-score-heading { display: none; }
     @media print {
+      @page { size: portrait; margin: 12mm; }
       body { background: white; }
       .sidebar, .topbar, .page-head, .toolbar-card, .side-stack, .practice-bar, .notes-actions, .toast, dialog { display: none !important; }
       .app { display: block; }
       .content { width: 100%; padding: 0; }
       .editor-grid { display: block; margin: 0; }
       .score-card { border: 0; box-shadow: none; }
+      .score-card > .card-head, .score-meta { display: none !important; }
+      .print-score-heading { display: flex; flex-direction: column; gap: 3px; margin: 0 0 18px; text-align: center; color: #111; font-family: Georgia, serif; }
+      .print-score-heading strong { font-size: 22pt; }
+      .print-score-heading span { font-size: 10pt; }
       .score-scroll { max-height: none; overflow: visible; }
       .measure-grid { grid-template-columns: repeat(2, 1fr); }
-      .measure { break-inside: avoid; }
+      .measure { break-inside: avoid; border: 0; }
+      .measure-top { color: #222; font-size: 9pt; }
+      .staff-line { stroke: #222 !important; stroke-width: 1.2 !important; }
+      .bar-line { stroke: #222 !important; }
     }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
     /* Comfortable defaults: the original compact controls were difficult to

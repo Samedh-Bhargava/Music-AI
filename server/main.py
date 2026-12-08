@@ -29,17 +29,47 @@ from fastapi.responses import FileResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 
+try:
+    from .config import Settings, get_settings, reset_settings_cache
+    from .jobs import JobHandle, QueueFullError, get_job_queue, reset_job_queue
+    from .media import (
+        MediaValidationError,
+        check_content_signature,
+        check_image_dimensions,
+        check_media_duration,
+        check_pdf_limits,
+        check_upload_size,
+        check_video_streams,
+    )
+    from .subprocesses import SubprocessOutputTooLarge, SubprocessTimeout, run_guarded, tail_text
+except ImportError:  # Running as a script (desktop bundle or `python server/main.py`)
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from server.config import Settings, get_settings, reset_settings_cache
+    from server.jobs import JobHandle, QueueFullError, get_job_queue, reset_job_queue
+    from server.media import (
+        MediaValidationError,
+        check_content_signature,
+        check_image_dimensions,
+        check_media_duration,
+        check_pdf_limits,
+        check_upload_size,
+        check_video_streams,
+    )
+    from server.subprocesses import SubprocessOutputTooLarge, SubprocessTimeout, run_guarded, tail_text
 
-def parse_args():
+
+def parse_args(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(description='Sonora Local Music AI Server')
     parser.add_argument('--port', type=int, default=8000, help='Port to run the server on')
     parser.add_argument('--host', type=str, default='0.0.0.0', help='Host to bind to')
     parser.add_argument('--desktop', action='store_true', help='Run in desktop app mode')
     parser.add_argument('--root', type=str, default='', help='Root directory for frontend files')
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
-args = parse_args()
+# Only parse real CLI arguments when running as a program. Importing this
+# module from tests or tooling must not consume the caller's sys.argv.
+args = parse_args(sys.argv[1:] if __name__ == "__main__" else [])
 
 # Determine root path - in desktop mode, resources are in different locations
 if args.root:
@@ -296,20 +326,31 @@ def _audiveris_command() -> str:
     )
 
 
-def recognize_score(source: Path, fallback_title: str) -> dict[str, Any]:
+def recognize_score(source: Path, fallback_title: str, settings: Settings | None = None, workdir: Path | None = None) -> dict[str, Any]:
     command = _audiveris_command()
-    with tempfile.TemporaryDirectory(prefix="sonora-omr-") as directory:
-        output = Path(directory) / "output"
-        output.mkdir()
+    settings = settings or get_settings()
+    temporary = None
+    if workdir is None:
+        temporary = tempfile.TemporaryDirectory(prefix="sonora-omr-")
+        workdir = Path(temporary.name)
+    try:
+        output = workdir / "output"
+        output.mkdir(parents=True, exist_ok=True)
         try:
-            result = subprocess.run(
+            result = run_guarded(
                 [command, "-batch", "-transcribe", "-export", "-output", str(output), str(source)],
-                capture_output=True,
-                text=True,
+                timeout=settings.audiveris_timeout_seconds,
+                cwd=workdir,
+                output_limit_bytes=settings.subprocess_output_limit_bytes,
                 check=False,
             )
-        except subprocess.TimeoutExpired as error:
-            raise RuntimeError("Score recognition timed out after 5 minutes.") from error
+        except SubprocessTimeout as error:
+            raise RuntimeError(
+                f"Score recognition timed out after {int(settings.audiveris_timeout_seconds)} seconds. "
+                "Try a smaller image or a PDF with fewer pages."
+            ) from error
+        except SubprocessOutputTooLarge as error:
+            raise RuntimeError("Score recognition produced an unreadable log. Try a clearer page.") from error
         candidates = sorted(
             path for path in output.rglob("*")
             if path.is_file() and path.suffix.lower() in {".mxl", ".musicxml", ".xml"}
@@ -365,6 +406,9 @@ def recognize_score(source: Path, fallback_title: str) -> dict[str, Any]:
                 raise ValueError(rejection)
             raise RuntimeError(message)
         return parse_musicxml(candidates[0].read_bytes(), fallback_title)
+    finally:
+        if temporary is not None:
+            temporary.cleanup()
 
 
 def _validate_score_signature(path: Path, extension: str) -> None:
@@ -383,19 +427,22 @@ def _validate_score_signature(path: Path, extension: str) -> None:
         raise ValueError(f"The file content does not match the .{extension.lstrip('.')} file type.")
 
 
-def extract_video_audio(source: Path) -> Path:
+def extract_video_audio(source: Path, settings: Settings | None = None, workdir: Path | None = None) -> Path:
+    settings = settings or get_settings()
     try:
-        probe = subprocess.run(
+        probe = run_guarded(
             ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-show_entries", "stream=codec_type", "-of", "json", str(source)],
-            capture_output=True,
-            text=True,
-            timeout=30,
+            timeout=min(60.0, settings.ffmpeg_timeout_seconds),
+            cwd=workdir or source.parent,
+            output_limit_bytes=settings.subprocess_output_limit_bytes,
             check=False,
         )
-    except FileNotFoundError as error:
-        raise RuntimeError("Video transcription requires ffprobe and ffmpeg. Use the provided Docker setup.") from error
-    except subprocess.TimeoutExpired as error:
+    except SubprocessTimeout as error:
         raise ValueError("This video could not be inspected in time. Try a shorter, standard video file.") from error
+    except SubprocessOutputTooLarge as error:
+        raise ValueError("This video's metadata could not be read. Try a standard MP4 or WebM video.") from error
+    except RuntimeError as error:
+        raise RuntimeError("Video transcription requires ffprobe and ffmpeg. Use the provided Docker setup.") from error
     if probe.returncode != 0:
         raise ValueError("This file is not a readable video. Choose a valid video containing a performance.")
     try:
@@ -412,18 +459,26 @@ def extract_video_audio(source: Path) -> Path:
         duration = max((_float(stream.get("duration", "")) for stream in streams), default=0.0)
     if duration <= 0:
         raise ValueError("The video duration could not be determined.")
-    audio_path = source.with_suffix(".wav")
+    if duration > settings.max_video_duration_seconds:
+        raise ValueError(
+            f"That video is {duration / 60:.1f} minutes long. Sonora accepts videos up to "
+            f"{settings.max_video_duration_seconds / 60:.0f} minutes. Trim the video and try again."
+        )
+    audio_path = (workdir or source.parent) / f"{source.stem}.wav"
     try:
-        result = subprocess.run(
+        result = run_guarded(
             ["ffmpeg", "-nostdin", "-v", "error", "-i", str(source), "-vn", "-ac", "1", "-ar", "22050", "-c:a", "pcm_s16le", "-y", str(audio_path)],
-            capture_output=True,
-            text=True,
+            timeout=settings.ffmpeg_timeout_seconds,
+            cwd=workdir or source.parent,
+            output_limit_bytes=settings.subprocess_output_limit_bytes,
             check=False,
         )
-    except FileNotFoundError as error:
-        raise RuntimeError("Video transcription requires ffmpeg. Use the provided Docker setup.") from error
-    except subprocess.TimeoutExpired as error:
+    except SubprocessTimeout as error:
         raise ValueError("Extracting the video's audio took too long. Try a shorter or smaller video.") from error
+    except SubprocessOutputTooLarge as error:
+        raise ValueError("The video's audio could not be decoded. Try a standard MP4 or WebM video.") from error
+    except RuntimeError as error:
+        raise RuntimeError("Video transcription requires ffmpeg. Use the provided Docker setup.") from error
     if result.returncode != 0 or not audio_path.is_file() or audio_path.stat().st_size == 0:
         raise ValueError("The video's audio could not be decoded. Try a standard MP4 or WebM video.")
     return audio_path
@@ -553,36 +608,86 @@ def _cached_basic_pitch_model(model_path: str, model_class: Any) -> Any:
     return _cached_model
 
 
-async def _save_upload(upload: UploadFile, allowed_extensions: set[str]) -> tuple[Path, tempfile.TemporaryDirectory[str]]:
+def _upload_kind(allowed_extensions: set[str]) -> str:
+    if allowed_extensions == ALLOWED_IMAGE:
+        return "image"
+    if allowed_extensions == ALLOWED_VIDEO:
+        return "video"
+    return "audio"
+
+
+async def _save_upload(
+    upload: UploadFile,
+    allowed_extensions: set[str],
+    settings: Settings | None = None,
+    directory: Path | None = None,
+) -> tuple[Path, tempfile.TemporaryDirectory[str] | None]:
+    """Stream an upload to disk, enforcing the configured size limit.
+
+    Returns the stored path plus an owned temporary directory when the caller
+    did not provide one. Job handlers pass their own job directory so cleanup
+    happens with the job.
+    """
+    settings = settings or get_settings()
     extension = Path(upload.filename or "").suffix.lower()
+    kind = _upload_kind(allowed_extensions)
     if extension not in allowed_extensions:
         raise HTTPException(status_code=415, detail=f"Unsupported file type. Accepted: {', '.join(sorted(allowed_extensions))}.")
-    temporary = tempfile.TemporaryDirectory(prefix="sonora-upload-")
-    path = Path(temporary.name) / f"source{extension}"
+    temporary: tempfile.TemporaryDirectory[str] | None = None
+    if directory is None:
+        temporary = tempfile.TemporaryDirectory(prefix="sonora-upload-")
+        directory = Path(temporary.name)
+    path = directory / f"source{extension}"
     total = 0
     try:
         with path.open("wb") as target:
             while chunk := await upload.read(1024 * 1024):
                 total += len(chunk)
+                if total > settings.max_upload_bytes:
+                    raise MediaValidationError(
+                        f"That file is larger than {settings.max_upload_bytes // (1024 * 1024)} MB, "
+                        "which is Sonora's upload limit. Try a smaller or shorter file."
+                    )
                 target.write(chunk)
+    except MediaValidationError as error:
+        if temporary is not None:
+            temporary.cleanup()
+        path.unlink(missing_ok=True)
+        raise HTTPException(status_code=413, detail=str(error)) from error
     except Exception:
-        temporary.cleanup()
+        if temporary is not None:
+            temporary.cleanup()
         raise
     if total == 0:
-        temporary.cleanup()
-        raise HTTPException(status_code=400, detail="The uploaded file is empty.")
-    if allowed_extensions == ALLOWED_IMAGE:
-        try:
-            _validate_score_signature(path, extension)
-        except ValueError as error:
+        if temporary is not None:
             temporary.cleanup()
-            raise HTTPException(status_code=415, detail=str(error)) from error
+        path.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail="The uploaded file is empty.")
+    try:
+        check_upload_size(path, settings)
+        check_content_signature(path, extension, kind)
+        if kind == "image":
+            if extension == ".pdf":
+                check_pdf_limits(path, settings)
+            else:
+                check_image_dimensions(path, settings)
+        elif kind == "audio":
+            await run_in_threadpool(check_media_duration, path, settings, kind)
+        elif kind == "video":
+            await run_in_threadpool(check_video_streams, path, settings)
+    except MediaValidationError as error:
+        if temporary is not None:
+            temporary.cleanup()
+        path.unlink(missing_ok=True)
+        raise HTTPException(status_code=422, detail=str(error)) from error
     return path, temporary
 
 
 async def require_authenticated_user(
     authorization: str | None = Header(default=None),
 ) -> None:
+    # Read the environment directly so tests that patch os.environ see the
+    # current value without needing to reset the settings cache.
     if os.getenv("SONORA_REQUIRE_AUTH", "").casefold() not in {"1", "true", "yes"}:
         return
     if not authorization or not authorization.startswith("Bearer "):
@@ -599,7 +704,33 @@ async def require_authenticated_user(
         raise HTTPException(status_code=401, detail="Your Sonora session expired. Sign in again.")
 
 
+async def current_user_id(
+    authorization: str | None = Header(default=None),
+) -> str | None:
+    """Return the signed-in user's id when authentication is required."""
+    if os.getenv("SONORA_REQUIRE_AUTH", "").casefold() not in {"1", "true", "yes"} or not authorization:
+        return None
+    async with httpx.AsyncClient(timeout=8) as client:
+        try:
+            response = await client.get(
+                f"{SUPABASE_URL}/auth/v1/user",
+                headers={"apikey": SUPABASE_PUBLIC_KEY, "Authorization": authorization},
+            )
+        except httpx.HTTPError:
+            return None
+    if response.status_code != 200:
+        return None
+    try:
+        return response.json().get("id")
+    except ValueError:
+        return None
+
+
 async def limit_analysis_concurrency() -> AsyncIterator[None]:
+    """Legacy in-request limiter kept for the synchronous endpoints.
+
+    New work should go through the job API, which queues instead of rejecting.
+    """
     try:
         await asyncio.wait_for(_analysis_semaphore.acquire(), timeout=0.1)
     except asyncio.TimeoutError as error:
@@ -612,10 +743,26 @@ async def limit_analysis_concurrency() -> AsyncIterator[None]:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    yield
-    global _cached_model, _cached_model_path
-    _cached_model = None
-    _cached_model_path = ""
+    settings = get_settings()
+    swept = 0
+    if settings.job_temp_root:
+        root = Path(settings.job_temp_root)
+        root.mkdir(parents=True, exist_ok=True)
+        # Remove orphaned job directories left behind by a previous crash.
+        for child in root.iterdir():
+            if child.is_dir():
+                shutil.rmtree(child, ignore_errors=True)
+                swept += 1
+    queue = get_job_queue()
+    await queue.start()
+    try:
+        yield
+    finally:
+        await queue.stop()
+        global _cached_model, _cached_model_path
+        _cached_model = None
+        _cached_model_path = ""
+        reset_job_queue()
 
 
 app = FastAPI(title="Sonora Local Music AI", version="1.0.0", lifespan=lifespan)
@@ -678,6 +825,7 @@ async def download_desktop(request: Request, platform: str | None = Query(defaul
 
 @app.get("/api/health")
 async def health() -> dict[str, Any]:
+    settings = get_settings()
     audiveris = shutil.which(os.getenv("AUDIVERIS_BIN", "audiveris")) is not None
     basic_pitch = importlib.util.find_spec("basic_pitch") is not None
     video_tools = shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None
@@ -689,8 +837,130 @@ async def health() -> dict[str, Any]:
             "video_transcription": {"available": basic_pitch and video_tools, "engine": "FFmpeg + Spotify Basic Pitch"},
         },
         "search": {"musicbrainz": True, "internet_archive": True, "youtube_metadata": True},
+        "youtube_download": {"enabled": settings.ytdlp_enabled},
         "authentication": {"required": os.getenv("SONORA_REQUIRE_AUTH", "").casefold() in {"1", "true", "yes"}},
+        "limits": {
+            "maxUploadBytes": settings.max_upload_bytes,
+            "maxAudioSeconds": settings.max_audio_duration_seconds,
+            "maxVideoSeconds": settings.max_video_duration_seconds,
+            "maxPdfPages": settings.max_pdf_pages,
+        },
+        "jobs": {"concurrency": settings.analysis_concurrency, "queueLimit": settings.analysis_queue_limit},
     }
+
+
+def _job_error(message: str, status_code: int = 422) -> HTTPException:
+    return HTTPException(status_code=status_code, detail=message)
+
+
+async def _run_score_job(handle: JobHandle, path: Path, title: str) -> dict[str, Any]:
+    settings = get_settings()
+    handle.update("running", 10, "Reading the page and finding the notation.")
+    score = await run_in_threadpool(recognize_score, path, title, settings, handle.workdir)
+    handle.update("running", 90, "Turning the recognition into an editable score.")
+    return {
+        "score": score,
+        "confidence": {
+            "score": None,
+            "kind": "unavailable",
+            "calibrated": False,
+            "description": "Audiveris MusicXML export does not contain a calibrated per-note confidence score. Review the notation before relying on it.",
+        },
+        "source": {"kind": "sheet-image", "filename": path.name},
+    }
+
+
+async def _run_audio_job(handle: JobHandle, path: Path, title: str, tempo: int, meter: str, instrument: str) -> dict[str, Any]:
+    handle.update("running", 10, "Listening to the recording and finding notes.")
+    score, confidence = await run_in_threadpool(transcribe_audio, path, title, tempo, meter, instrument)
+    handle.update("running", 90, "Placing the notes on the score.")
+    return {"score": score, "confidence": confidence, "source": {"kind": "audio", "filename": path.name}}
+
+
+async def _run_video_job(handle: JobHandle, path: Path, title: str, tempo: int, meter: str, instrument: str) -> dict[str, Any]:
+    settings = get_settings()
+    handle.update("running", 10, "Extracting the audio from the video.")
+    audio_path = await run_in_threadpool(extract_video_audio, path, settings, handle.workdir)
+    handle.update("running", 35, "Listening to the recording and finding notes.")
+    score, confidence = await run_in_threadpool(transcribe_audio, audio_path, title, tempo, meter, instrument)
+    handle.update("running", 90, "Placing the notes on the score.")
+    return {"score": score, "confidence": confidence, "source": {"kind": "video", "filename": path.name}}
+
+
+@app.post("/api/jobs", dependencies=[Depends(require_authenticated_user)])
+async def create_job(
+    file: UploadFile = File(...),
+    kind: str = Form(default="audio"),
+    title: str = Form(default="", max_length=100),
+    tempo: int = Form(default=120, ge=1),
+    meter: str = Form(default="4/4", pattern=r"^\d+/\d+$"),
+    instrument: str = Form(default="Piano", max_length=30),
+    user_id: str | None = Depends(current_user_id),
+) -> dict[str, Any]:
+    """Queue an analysis job and return immediately with its id.
+
+    The upload is streamed to the job's working directory now, while the
+    request is open; the worker then processes the saved file. That also lets
+    oversized or invalid files be rejected immediately with a friendly error.
+    """
+    settings = get_settings()
+    queue = get_job_queue()
+    if kind not in {"score", "audio", "video"}:
+        raise _job_error("Choose a supported analysis type.")
+    if kind in {"audio", "video"} and instrument not in {"Piano", "Guitar", "Violin", "Flute", "Other"}:
+        raise _job_error("Choose a supported instrument.")
+    allowed = {"score": ALLOWED_IMAGE, "audio": ALLOWED_AUDIO, "video": ALLOWED_VIDEO}[kind]
+    filename = file.filename or "upload"
+    if settings.job_temp_root:
+        workdir_root = Path(settings.job_temp_root)
+        workdir_root.mkdir(parents=True, exist_ok=True)
+    else:
+        workdir_root = None
+    workdir = Path(tempfile.mkdtemp(prefix="sonora-job-", dir=str(workdir_root) if workdir_root else None))
+    try:
+        path, _owned = await _save_upload(file, allowed, settings, workdir)
+    except Exception:
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise
+    fallback_title = title or Path(filename).stem
+
+    async def handler(handle: JobHandle) -> dict[str, Any]:
+        if kind == "score":
+            return await _run_score_job(handle, path, fallback_title)
+        if kind == "audio":
+            return await _run_audio_job(handle, path, fallback_title, tempo, meter, instrument)
+        return await _run_video_job(handle, path, fallback_title, tempo, meter, instrument)
+
+    try:
+        job = await queue.submit(kind, handler, user_id=user_id, workdir=workdir)
+    except QueueFullError as error:
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise HTTPException(status_code=429, detail=str(error)) from error
+    except Exception:
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise
+    # The job queue owns the directory from here on and removes it when the
+    # job finishes, fails, is cancelled, or expires.
+    return job.public()
+
+
+@app.get("/api/jobs/{job_id}", dependencies=[Depends(require_authenticated_user)])
+async def get_job(job_id: str, user_id: str | None = Depends(current_user_id)) -> dict[str, Any]:
+    job = get_job_queue().get(job_id)
+    if job is None or (user_id and job.user_id and job.user_id != user_id):
+        raise HTTPException(status_code=404, detail="That job was not found. It may have expired.")
+    return job.public()
+
+
+@app.post("/api/jobs/{job_id}/cancel", dependencies=[Depends(require_authenticated_user)])
+async def cancel_job(job_id: str, user_id: str | None = Depends(current_user_id)) -> dict[str, Any]:
+    queue = get_job_queue()
+    job = queue.get(job_id)
+    if job is None or (user_id and job.user_id and job.user_id != user_id):
+        raise HTTPException(status_code=404, detail="That job was not found. It may have expired.")
+    job = queue.request_cancel(job_id)
+    assert job is not None
+    return job.public()
 
 
 @app.post("/api/analyze/score", dependencies=[Depends(require_authenticated_user), Depends(limit_analysis_concurrency)])
@@ -702,16 +972,18 @@ async def analyze_score(
     instrument: str = Form(default="Piano", max_length=30),
 ) -> dict[str, Any]:
     del tempo, meter, key, instrument
-    path, temporary = await _save_upload(file, ALLOWED_IMAGE)
+    settings = get_settings()
+    path, temporary = await _save_upload(file, ALLOWED_IMAGE, settings)
     title = Path(file.filename or "Recognized score").stem
     try:
-        score = await run_in_threadpool(recognize_score, path, title)
+        score = await run_in_threadpool(recognize_score, path, title, settings)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     except RuntimeError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     finally:
-        temporary.cleanup()
+        if temporary is not None:
+            temporary.cleanup()
     return {
         "score": score,
         "confidence": {
@@ -734,7 +1006,8 @@ async def analyze_audio(
 ) -> dict[str, Any]:
     if instrument not in {"Piano", "Guitar", "Violin", "Flute", "Other"}:
         raise HTTPException(status_code=422, detail="Choose a supported instrument.")
-    path, temporary = await _save_upload(file, ALLOWED_AUDIO)
+    settings = get_settings()
+    path, temporary = await _save_upload(file, ALLOWED_AUDIO, settings)
     try:
         score, confidence = await run_in_threadpool(transcribe_audio, path, title or Path(file.filename or "").stem, tempo, meter, instrument)
     except ValueError as error:
@@ -742,7 +1015,8 @@ async def analyze_audio(
     except RuntimeError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     finally:
-        temporary.cleanup()
+        if temporary is not None:
+            temporary.cleanup()
     return {"score": score, "confidence": confidence, "source": {"kind": "audio", "filename": file.filename}}
 
 
@@ -756,9 +1030,10 @@ async def analyze_video(
 ) -> dict[str, Any]:
     if instrument not in {"Piano", "Guitar", "Violin", "Flute", "Other"}:
         raise HTTPException(status_code=422, detail="Choose a supported instrument.")
-    path, temporary = await _save_upload(file, ALLOWED_VIDEO)
+    settings = get_settings()
+    path, temporary = await _save_upload(file, ALLOWED_VIDEO, settings)
     try:
-        audio_path = await run_in_threadpool(extract_video_audio, path)
+        audio_path = await run_in_threadpool(extract_video_audio, path, settings)
         score, confidence = await run_in_threadpool(
             transcribe_audio, audio_path, title or Path(file.filename or "").stem, tempo, meter, instrument
         )
@@ -767,7 +1042,8 @@ async def analyze_video(
     except RuntimeError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     finally:
-        temporary.cleanup()
+        if temporary is not None:
+            temporary.cleanup()
     return {"score": score, "confidence": confidence, "source": {"kind": "video", "filename": file.filename}}
 
 
@@ -906,7 +1182,13 @@ async def youtube_metadata(url: str = Query(min_length=8, max_length=2048)) -> d
     }
 
 
-def _download_authorized_youtube(url: str, directory: Path, video: bool) -> tuple[Path, str]:
+def _download_authorized_youtube(url: str, directory: Path, video: bool, settings: Settings | None = None) -> tuple[Path, str]:
+    settings = settings or get_settings()
+    if not settings.ytdlp_enabled:
+        raise RuntimeError(
+            "YouTube downloading is turned off on this Sonora server. "
+            "Upload the audio or video file instead, or ask the server operator to enable it."
+        )
     yt_dlp = shutil.which("yt-dlp")
     if not yt_dlp:
         raise RuntimeError("YouTube processing requires yt-dlp. Rebuild the Docker image with the updated dependencies.")
@@ -928,14 +1210,22 @@ def _download_authorized_youtube(url: str, directory: Path, video: bool) -> tupl
         url,
     ]
     try:
-        result = subprocess.run(command, capture_output=True, text=True, check=False)
-    except FileNotFoundError as error:
-        raise RuntimeError("YouTube processing requires yt-dlp and ffmpeg.") from error
-    except subprocess.TimeoutExpired as error:
+        result = run_guarded(
+            command,
+            timeout=settings.ytdlp_timeout_seconds,
+            cwd=directory,
+            output_limit_bytes=settings.subprocess_output_limit_bytes,
+            check=False,
+        )
+    except SubprocessTimeout as error:
         raise ValueError("YouTube download took too long. Try a shorter authorized video.") from error
+    except SubprocessOutputTooLarge as error:
+        raise ValueError("YouTube returned an unreadable response. Check that the link is available.") from error
+    except RuntimeError as error:
+        raise RuntimeError("YouTube processing requires yt-dlp and ffmpeg.") from error
     if result.returncode != 0:
         detail = "\n".join(part.strip() for part in (result.stderr, result.stdout) if part.strip())
-        raise ValueError(detail[-1800:] or "YouTube rejected the download. Check that the link is available and you are authorized.")
+        raise ValueError(tail_text(detail) or "YouTube rejected the download. Check that the link is available and you are authorized.")
     candidates = [
         path for path in directory.iterdir()
         if path.is_file() and path.suffix.lower() not in {".json", ".description", ".part", ".ytdl"}
@@ -943,16 +1233,25 @@ def _download_authorized_youtube(url: str, directory: Path, video: bool) -> tupl
     if not candidates:
         raise ValueError("YouTube did not provide a downloadable file.")
     downloaded = max(candidates, key=lambda path: path.stat().st_size)
-    probe = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(downloaded)],
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=False,
-    )
+    try:
+        probe = run_guarded(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(downloaded)],
+            timeout=30,
+            cwd=directory,
+            output_limit_bytes=settings.subprocess_output_limit_bytes,
+            check=False,
+        )
+    except (SubprocessTimeout, SubprocessOutputTooLarge, RuntimeError) as error:
+        raise ValueError("YouTube media duration could not be determined.") from error
     duration = _float(probe.stdout.strip())
     if duration <= 0:
         raise ValueError("YouTube media duration could not be determined.")
+    limit = settings.max_video_duration_seconds if video else settings.max_audio_duration_seconds
+    if duration > limit:
+        raise ValueError(
+            f"That video is {duration / 60:.1f} minutes long. Sonora accepts recordings up to "
+            f"{limit / 60:.0f} minutes. Choose a shorter authorized video."
+        )
     return downloaded, probe.stdout.strip()
 
 
@@ -962,8 +1261,11 @@ async def download_youtube(
     url: str = Form(min_length=8, max_length=2048),
     authorized: bool = Form(default=False),
 ):
+    settings = get_settings()
     if not authorized:
         raise HTTPException(status_code=422, detail="Confirm that you own or are authorized to download this YouTube video.")
+    if not settings.ytdlp_enabled:
+        raise HTTPException(status_code=503, detail="YouTube downloading is turned off on this Sonora server. Upload the audio or video file instead.")
     try:
         _validated_youtube_video_id(url)
     except ValueError as error:
@@ -971,7 +1273,7 @@ async def download_youtube(
     temporary = tempfile.TemporaryDirectory(prefix="sonora-youtube-download-")
     directory = Path(temporary.name)
     try:
-        downloaded, _ = await run_in_threadpool(_download_authorized_youtube, url, directory, True)
+        downloaded, _ = await run_in_threadpool(_download_authorized_youtube, url, directory, True, settings)
     except (ValueError, RuntimeError) as error:
         temporary.cleanup()
         raise HTTPException(status_code=422 if isinstance(error, ValueError) else 503, detail=str(error)) from error
@@ -988,8 +1290,11 @@ async def transcribe_youtube(
     meter: str = Form(default="4/4", pattern=r"^\d+/\d+$"),
     instrument: str = Form(default="Piano", max_length=30),
 ) -> dict[str, Any]:
+    settings = get_settings()
     if not authorized:
         raise HTTPException(status_code=422, detail="Confirm that you own or are authorized to analyze this YouTube video.")
+    if not settings.ytdlp_enabled:
+        raise HTTPException(status_code=503, detail="YouTube downloading is turned off on this Sonora server. Upload the audio or video file instead.")
     if instrument not in {"Piano", "Guitar", "Violin", "Flute", "Other"}:
         raise HTTPException(status_code=422, detail="Choose a supported instrument.")
     try:
@@ -999,13 +1304,14 @@ async def transcribe_youtube(
     temporary = tempfile.TemporaryDirectory(prefix="sonora-youtube-transcribe-")
     directory = Path(temporary.name)
     try:
-        downloaded, _ = await run_in_threadpool(_download_authorized_youtube, canonical, directory, False)
+        downloaded, _ = await run_in_threadpool(_download_authorized_youtube, canonical, directory, False, settings)
         audio_path = directory / "audio.wav"
         result = await run_in_threadpool(
-            subprocess.run,
+            run_guarded,
             ["ffmpeg", "-nostdin", "-v", "error", "-i", str(downloaded), "-vn", "-ac", "1", "-ar", "22050", "-c:a", "pcm_s16le", "-y", str(audio_path)],
-            capture_output=True,
-            text=True,
+            timeout=settings.ffmpeg_timeout_seconds,
+            cwd=directory,
+            output_limit_bytes=settings.subprocess_output_limit_bytes,
             check=False,
         )
         if result.returncode != 0 or not audio_path.is_file() or audio_path.stat().st_size == 0:
@@ -1031,6 +1337,31 @@ if not (ROOT / "index.html").is_file():
     raise RuntimeError(f"Sonora frontend was not found at {ROOT / 'index.html'}.")
 
 
+LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
+
+
+def ensure_safe_bind(host: str, settings: Settings) -> None:
+    """Refuse to serve a publicly reachable interface without authentication.
+
+    Binding to a loopback address is treated as local development, where
+    authentication is optional. Any other interface is reachable by other
+    machines, so the server refuses to start unless authentication is
+    required or the operator explicitly opts out.
+    """
+    if host in LOCAL_HOSTS:
+        return
+    if settings.require_auth:
+        return
+    if settings.allow_insecure_public_bind:
+        return
+    raise RuntimeError(
+        f"Sonora refuses to bind to {host!r} without authentication. "
+        "Set SONORA_REQUIRE_AUTH=true before exposing the server, bind to 127.0.0.1 for local use, "
+        "or set SONORA_ALLOW_INSECURE_PUBLIC_BIND=true to override this check deliberately."
+    )
+
+
 if __name__ == "__main__":
+    ensure_safe_bind(args.host, get_settings())
     import uvicorn
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")

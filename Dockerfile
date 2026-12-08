@@ -1,28 +1,29 @@
 FROM python:3.11-slim-bookworm
 
+ARG AUDIVERIS_SHA256=2a825e39ceeecaa6679ec8720ca2d74544532fed85f26656f258ce22f78b3e51
+ARG PIP_VERSION=26.2.2
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     AUDIVERIS_BIN=audiveris \
-    HOME=/home/sonora
+    HOME=/home/sonora \
+    SONORA_JOB_TEMP_DIR=/tmp/sonora-jobs
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl ffmpeg libsndfile1 tesseract-ocr-eng \
+    && apt-get install -y --no-install-recommends ca-certificates curl ffmpeg libsndfile1 tesseract-ocr tesseract-ocr-eng \
     && curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 \
        https://github.com/Audiveris/audiveris/releases/download/5.7.0/Audiveris-5.7.0-ubuntu22.04-x86_64.deb \
        --output /tmp/audiveris.deb \
+    && echo "${AUDIVERIS_SHA256}  /tmp/audiveris.deb" | sha256sum -c - \
     && mkdir -p /etc/xdg/menus /usr/share/applications /usr/share/desktop-directories \
     && apt-get install -y --no-install-recommends /tmp/audiveris.deb \
     && rm -f /tmp/audiveris.deb \
     && rm -rf /var/lib/apt/lists/*
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends tesseract-ocr \
-    && rm -rf /var/lib/apt/lists/*
-
 WORKDIR /app
 COPY server/requirements.txt /app/server/requirements.txt
-RUN python -m pip install --upgrade pip \
+RUN python -m pip install "pip==${PIP_VERSION}" \
     && python -m pip install -r /app/server/requirements.txt
 
 COPY index.html /app/index.html
@@ -32,10 +33,13 @@ COPY sw.js /app/sw.js
 COPY static /app/static
 COPY server /app/server
 RUN useradd --create-home --home-dir /home/sonora --shell /usr/sbin/nologin sonora \
-    && chown -R sonora:sonora /app /home/sonora
+    && mkdir -p /tmp/sonora-jobs \
+    && chown -R sonora:sonora /app /home/sonora /tmp/sonora-jobs
 
 USER sonora
 ENV AUDIVERIS_BIN=/opt/audiveris/bin/Audiveris
 ENV TESSDATA_PREFIX=/usr/share/tesseract-ocr/5/tessdata
 EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5)"
 CMD ["uvicorn", "server.main:app", "--host", "0.0.0.0", "--port", "8000"]

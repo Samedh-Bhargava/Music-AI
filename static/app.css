@@ -212,6 +212,14 @@
     .dialog-foot { display: flex; justify-content: flex-end; gap: 7px; padding: 12px 18px; border-top: 1px solid #edf0ec; }
     .import-divider { color: #a0a8a2; font-size: 9px; text-align: center; }
     .error-text { min-height: 15px; color: var(--red); font-size: 10px; }
+    .analysis-progress { display: grid; gap: 7px; padding: 10px; border: 1px solid #edf0ec; border-radius: 7px; background: #fbfcfa; }
+    .analysis-progress[hidden] { display: none; }
+    .job-progress-track { height: 8px; overflow: hidden; border-radius: 999px; background: #e7ede6; }
+    .job-progress-track > span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--green); transition: width .3s ease; }
+    .analysis-progress p { margin: 0; color: #566158; font-size: 11px; line-height: 1.5; }
+    @media (prefers-reduced-motion: reduce) {
+      .job-progress-track > span { transition: none; }
+    }
     @media (max-width: 1080px) {
       .app { grid-template-columns: 190px minmax(0, 1fr); }
       .topbar { padding: 0 20px; }

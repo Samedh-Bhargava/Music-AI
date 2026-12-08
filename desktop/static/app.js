@@ -10,16 +10,22 @@
         for (const pitch of NOTE_NAMES) NOTE_OPTIONS.push(`${pitch}${octave}`);
       }
       const DURATIONS = [
-        ["0.25", "1/16"], ["0.5", "1/8"], ["0.75", "Dotted 1/8"],
+        ["0.0625", "1/64"], ["0.125", "1/32"], ["0.25", "1/16"], ["0.5", "1/8"], ["0.75", "Dotted 1/8"],
         ["1", "1/4"], ["1.5", "Dotted 1/4"], ["2", "1/2"],
         ["3", "Dotted 1/2"], ["4", "Whole"]
       ];
+      const NOTES_PER_PAGE = 100;
       const DYNAMICS = ["pp", "p", "mp", "mf", "f", "ff"];
       const VELOCITIES = { pp: 34, p: 48, mp: 64, mf: 80, f: 98, ff: 114 };
       const RANGES = { Piano: [21, 108], Guitar: [40, 88], Violin: [55, 103], Flute: [60, 96], Other: [0, 127] };
       const KEY_FIFTHS = { "C major": 0, "G major": 1, "D major": 2, "A major": 3, "E major": 4, "B major": 5, "F# major": 6, "C# major": 7, "F major": -1, "Bb major": -2, "Eb major": -3, "Ab major": -4, "Db major": -5, "Gb major": -6, "Cb major": -7, "A minor": 0, "E minor": 1, "B minor": 2, "F# minor": 3, "C# minor": 4, "G# minor": 5, "D# minor": 6, "A# minor": 7, "D minor": -1, "G minor": -2, "C minor": -3, "F minor": -4, "Bb minor": -5, "Eb minor": -6, "Ab minor": -7 };
-      const state = { projects: [], currentId: null, view: "studio", filter: "", undo: [], redo: [], audio: null, sources: [], playTimer: null, stopTimer: null, playing: false, playStarted: 0, playLength: 0, playbackStartBeat: 0, playbackEndBeat: 0, practiceStart: 1, practiceEnd: 0, practiceSpeed: 1, practiceHand: "both", practiceLoop: false, pendingDeleteId: null, deletedIds: [], noteNamesVisible: false, toastTimer: null, apiHealth: null, cloud: { config: null, session: null, user: null, ready: false, syncTimer: null, syncing: false, syncAgain: false } };
+      const state = { projects: [], currentId: null, view: "studio", filter: "", undo: [], redo: [], audio: null, sources: [], playTimer: null, stopTimer: null, playbackScheduleTimer: null, playback: null, playing: false, playStarted: 0, playLength: 0, playbackStartBeat: 0, playbackEndBeat: 0, practiceStart: 1, practiceEnd: 0, practiceSpeed: 1, practiceHand: "both", practiceLoop: false, pendingDeleteId: null, deletedIds: [], noteNamesVisible: false, notePage: 0, toastTimer: null, apiHealth: null, cloud: { config: null, session: null, user: null, ready: false, syncTimer: null, syncing: false, syncAgain: false } };
       const PLAYBACK_SOUNDS = ["Piano", "Guitar", "Violin", "Flute", "Synth"];
+      // Each scheduled note spawns several Web Audio nodes (oscillator + gain
+      // per partial). Scheduling thousands of notes at once exceeds the
+      // browser's AudioContext node limit (~6000) and playback produces no
+      // sound at all, so cap the number of notes played back in one go.
+      const MAX_PLAYBACK_NOTES = 512;
       const $ = selector => document.querySelector(selector);
       const $$ = selector => Array.from(document.querySelectorAll(selector));
       const uid = () => globalThis.crypto && typeof globalThis.crypto.randomUUID === "function" ? globalThis.crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -70,14 +76,16 @@
             hand: note.hand === "L" || Number(note.staff) === 2 ? "L" : "R",
             finger: note.finger === "" || note.finger == null ? "" : Math.min(5, Math.max(1, Number(note.finger) || 1)),
             dynamic: DYNAMICS.includes(note.dynamic) ? note.dynamic : "mf",
-            confidence: note.confidence != null && Number.isFinite(Number(note.confidence)) ? Math.max(0, Math.min(1, Number(note.confidence))) : null
+            confidence: note.confidence != null && Number.isFinite(Number(note.confidence)) ? Math.max(0, Math.min(1, Number(note.confidence))) : null,
+            ornament: ["acciaccatura", "appoggiatura", "mordent", "turn", "trill"].includes(note.ornament) ? note.ornament : ""
           };
         });
         const requestedMeasureCount = Number(value.measureCount);
         const measureCount = Math.max(
           1,
           Number.isInteger(requestedMeasureCount) ? requestedMeasureCount : 0,
-          ...notes.map(note => note.measure)
+          ...notes.map(note => note.measure),
+          ...(Array.isArray(value.rests) ? value.rests.map(rest => Number(rest?.measure) || 0) : [])
         );
         return {
           id: uid(), title: String(value.title || "Imported score").slice(0, 100),
@@ -87,17 +95,22 @@
           tempo: Math.max(1, Math.round(Number(value.tempo) || 96)),
           meter: /^\d+\/\d+$/.test(String(value.meter)) ? String(value.meter) : "4/4",
           key: KEY_FIFTHS[String(value.key)] !== undefined ? String(value.key) : "C major",
-          measureCount, notes,
+          measureCount, notes, rests: Array.isArray(value.rests) ? value.rests.filter(rest => rest && Number.isInteger(Number(rest.measure)) && Number(rest.measure) > 0 && Number.isFinite(Number(rest.beat)) && Number(rest.beat) >= 0 && Number.isFinite(Number(rest.duration)) && Number(rest.duration) > 0).map(rest => ({ id: uid(), measure: Number(rest.measure), beat: Number(rest.beat), duration: Number(rest.duration) })) : [],
           analysis: value.analysis && typeof value.analysis === "object" ? value.analysis : null,
           source: value.source && typeof value.source === "object" ? value.source : null
         };
       }
 
+      function stampProject(project) {
+        if (project) project.updatedAt = new Date().toISOString();
+      }
       function persist(options = {}) {
         try {
-          const project = current();
-          if (project) project.updatedAt = new Date().toISOString();
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({ projects: state.projects, currentId: state.currentId, noteNamesVisible: state.noteNamesVisible, deletedIds: state.deletedIds }));
+          // Per-project timestamps drive cloud conflict resolution, so stamp
+          // the project that actually changed rather than only the current one.
+          if (options.projectId) stampProject(state.projects.find(item => item.id === options.projectId));
+          else stampProject(current());
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({ projects: state.projects, currentId: state.currentId, noteNamesVisible: state.noteNamesVisible, deletedIds: state.deletedIds, deletedAt: state.deletedAt }));
           $("#save-state").textContent = state.cloud.ready ? "Saved locally · syncing…" : "Saved on this device";
           if (options.sync !== false && state.cloud.user) scheduleCloudSync();
         } catch (error) {
@@ -130,6 +143,9 @@
               state.currentId = state.projects.some(project => project.id === data.currentId) ? data.currentId : (state.projects[0]?.id || null);
               state.noteNamesVisible = data.noteNamesVisible === true;
               state.deletedIds = Array.isArray(data.deletedIds) ? data.deletedIds.filter(id => typeof id === "string") : [];
+              state.deletedAt = data.deletedAt && typeof data.deletedAt === "object" && !Array.isArray(data.deletedAt)
+                ? Object.fromEntries(Object.entries(data.deletedAt).filter(([id, at]) => typeof id === "string" && typeof at === "string"))
+                : {};
               hasValidLibrary = true;
               if (skippedProjects) {
                 showToast(`${skippedProjects} saved score${skippedProjects === 1 ? " was" : "s were"} unreadable and skipped. Your other scores are available.`);
@@ -246,12 +262,19 @@
         return user;
       }
       async function cloudLibraryRequest() {
-        const records = await cloudRequest("/rest/v1/sonora_libraries?select=projects,deleted_ids,current_id,note_names_visible&limit=1");
+        const records = await cloudRequest("/rest/v1/sonora_libraries?select=projects,deleted_ids,deleted_at,current_id,note_names_visible&limit=1");
         if (!Array.isArray(records)) throw new Error("The cloud library response was not a list. Check the Supabase schema setup.");
         return records[0] || null;
       }
       function mergeCloudLibrary(remote) {
-        const deleted = new Set([...state.deletedIds, ...(Array.isArray(remote?.deleted_ids) ? remote.deleted_ids : [])]);
+        // Conflict rules: the newest per-project updatedAt wins; a deletion
+        // tombstone suppresses a project only when it is newer than that
+        // project's updatedAt, so a later re-creation is never swallowed.
+        const tombstones = { ...(state.deletedAt || {}), ...(remote?.deleted_at && typeof remote.deleted_at === "object" ? remote.deleted_at : {}) };
+        const legacyDeleted = new Set([...state.deletedIds, ...(Array.isArray(remote?.deleted_ids) ? remote.deleted_ids : [])]);
+        for (const id of legacyDeleted) {
+          if (!(id in tombstones)) tombstones[id] = "1970-01-01T00:00:00.000Z";
+        }
         const byId = new Map();
         for (const project of Array.isArray(remote?.projects) ? remote.projects : []) {
           const normalized = normalizeStoredProject(project);
@@ -263,8 +286,13 @@
           const remoteDate = Date.parse(existing?.updatedAt || "") || 0;
           if (!existing || localDate >= remoteDate) byId.set(project.id, project);
         }
-        const mergedProjects = [...byId.values()].filter(project => !deleted.has(project.id));
-        state.deletedIds = [...deleted];
+        const mergedProjects = [...byId.values()].filter(project => {
+          const deletedWhen = Date.parse(tombstones[project.id] || "") || 0;
+          const updatedWhen = Date.parse(project.updatedAt || "") || 0;
+          return !(deletedWhen > updatedWhen);
+        });
+        state.deletedAt = tombstones;
+        state.deletedIds = Object.keys(tombstones);
         state.projects = mergedProjects;
         const requestedId = state.currentId || remote?.current_id;
         state.currentId = state.projects.some(project => project.id === requestedId)
@@ -287,6 +315,7 @@
             user_id: user.id,
             projects: state.projects,
             deleted_ids: state.deletedIds,
+            deleted_at: state.deletedAt || {},
             current_id: state.currentId,
             note_names_visible: state.noteNamesVisible,
             updated_at: new Date().toISOString()
@@ -441,34 +470,87 @@
           return false;
         }
       }
+      function setAnalysisProgress(job) {
+        const wrap = $("#analysis-progress");
+        const bar = $("#analysis-progress-bar");
+        const text = $("#analysis-progress-text");
+        const cancel = $("#analysis-cancel");
+        if (!wrap || !bar || !text) return;
+        wrap.hidden = !job;
+        if (!job) return;
+        const percent = Math.max(0, Math.min(100, Number(job.percent) || 0));
+        bar.style.width = `${percent}%`;
+        bar.parentElement.setAttribute("aria-valuenow", String(Math.round(percent)));
+        let label = job.message || "Working…";
+        if (job.stage === "queued" && job.queuePosition) label = `Waiting in line — position ${job.queuePosition}. ${label}`;
+        if (job.etaSeconds != null) label += ` About ${Math.max(1, Math.round(job.etaSeconds))} seconds to go.`;
+        label += " You can close this page; Sonora keeps working and the score will appear here.";
+        text.textContent = label;
+        if (cancel) cancel.hidden = !(job.canCancel || job.stage === "queued" || job.stage === "running");
+      }
+      async function pollJob(jobId) {
+        let delay = 1200;
+        while (true) {
+          const job = await apiRequest(`/api/jobs/${encodeURIComponent(jobId)}`);
+          state.analysisJob = job;
+          setAnalysisProgress(job);
+          if (job.stage === "completed") return job.result;
+          if (job.stage === "failed") throw new Error(job.error?.message || "The analysis failed. Try a clearer or shorter file.");
+          if (job.stage === "cancelled") throw new Error("The analysis was cancelled.");
+          if (job.stage === "not_found") throw new Error("That analysis was not found. It may have expired; please try again.");
+          await new Promise(resolve => setTimeout(resolve, delay));
+          delay = Math.min(delay * 1.4, 5000);
+        }
+      }
+      async function cancelAnalysisJob() {
+        const job = state.analysisJob;
+        if (!job?.id) return;
+        try {
+          const cancelled = await apiRequest(`/api/jobs/${encodeURIComponent(job.id)}/cancel`, { method: "POST" });
+          state.analysisJob = cancelled;
+          setAnalysisProgress(cancelled);
+        } catch (error) {
+          $("#analysis-error").textContent = error.message;
+        }
+      }
       async function runAnalysis() {
         const file = $("#analysis-file").files?.[0];
         const kind = $("#analysis-kind").value;
         const errorNode = $("#analysis-error");
         const button = document.querySelector('[data-action="run-analysis"]');
         errorNode.textContent = "";
+        setAnalysisProgress(null);
         if (!file) { errorNode.textContent = kind === "score" ? "Choose a score image or PDF first." : kind === "video" ? "Choose a video file first." : "Choose an audio file first."; return; }
         const extension = file.name.split(".").pop().toLowerCase();
-        const scoreExtensions = ["png", "jpg", "jpeg", "tif", "tiff", "bmp", "pdf"];
+        const scoreExtensions = ["png", "jpg", "jpeg", "tif", "tiff", "bmp", "pdf", "xml", "musicxml"];
         const audioExtensions = ["wav", "mp3", "m4a", "flac", "ogg", "aiff", "aif"];
         const videoExtensions = ["mp4", "mov", "m4v", "mkv", "webm", "avi"];
-        if (kind === "score" && !scoreExtensions.includes(extension)) { errorNode.textContent = "For score recognition, choose an image or PDF file."; return; }
+        if (kind === "score" && !scoreExtensions.includes(extension)) { errorNode.textContent = "For score analysis, choose an image, PDF, or MusicXML file."; return; }
         if (kind === "audio" && !audioExtensions.includes(extension)) { errorNode.textContent = "For audio transcription, choose a WAV, MP3, M4A, FLAC, OGG, or AIFF file."; return; }
         if (kind === "video" && !videoExtensions.includes(extension)) { errorNode.textContent = "For video transcription, choose an MP4, MOV, M4V, MKV, WebM, or AVI file."; return; }
-        const form = new FormData();
-        form.append("file", file);
-        form.append("tempo", $("#analysis-tempo").value || "120");
-        form.append("meter", $("#analysis-meter").value);
-        form.append("instrument", $("#analysis-instrument").value);
-        if (kind !== "score") form.append("title", file.name.replace(/\.[^.]+$/, ""));
+        const isLocalMusicXml = kind === "score" && ["xml", "musicxml"].includes(extension);
         button.disabled = true;
         button.textContent = kind === "score" ? "Recognizing notation…" : "Transcribing performance…";
-        errorNode.textContent = kind === "score"
-          ? "Reading the page and reconstructing measures. Keep this window open."
-          : "Listening to the full recording and finding notes. This is often the longest step.";
         try {
-          const endpoint = kind === "score" ? "/api/analyze/score" : kind === "video" ? "/api/analyze/video" : "/api/analyze/audio";
-          const response = await apiRequest(endpoint, { method: "POST", body: form });
+          let response;
+          if (isLocalMusicXml) {
+            const text = await file.text();
+            const project = importMusicXml(text, file.name.replace(/\.(musicxml|xml)$/i, ""));
+            project.source = { kind: "musicxml", filename: file.name };
+            response = { score: project, source: project.source };
+          } else {
+            const form = new FormData();
+            form.append("file", file);
+            form.append("kind", kind);
+            form.append("tempo", $("#analysis-tempo").value || "120");
+            form.append("meter", $("#analysis-meter").value);
+            form.append("instrument", $("#analysis-instrument").value);
+            if (kind !== "score") form.append("title", file.name.replace(/\.[^.]+$/, ""));
+            const created = await apiRequest("/api/jobs", { method: "POST", body: form });
+            state.analysisJob = created;
+            setAnalysisProgress(created);
+            response = await pollJob(created.id);
+          }
           const project = normalizeProject(response.score);
           project.analysis = response.confidence || null;
           project.source = response.source || { kind };
@@ -480,13 +562,14 @@
           persist();
           closeDialogs();
           render();
-          showToast(`${project.notes.length} notes added across ${project.measureCount} measures. Open the score to review and correct any missed or uncertain notes.`);
-          await checkBackend();
+          showToast(`${project.notes.length} notes read across ${project.measureCount} measures. Open the score to review and correct any uncertain notes.`);
+          if (!isLocalMusicXml) await checkBackend();
         } catch (error) {
           errorNode.textContent = error.message;
         } finally {
           button.disabled = false;
-          button.textContent = $("#analysis-kind").value === "score" ? "Recognize score" : "Transcribe performance";
+          button.textContent = $("#analysis-kind").value === "score" ? "Analyze score" : "Transcribe performance";
+          if (state.analysisJob?.stage === "completed" || state.analysisJob?.stage === "failed" || state.analysisJob?.stage === "cancelled") setAnalysisProgress(null);
         }
       }
       async function searchCatalog() {
@@ -660,6 +743,8 @@
         return `<pitch><step>${match[1]}</step>${match[2] === "#" ? "<alter>1</alter>" : match[2] === "b" ? "<alter>-1</alter>" : ""}<octave>${match[3]}</octave></pitch>`;
       }
       function noteType(duration) {
+        if (duration <= .07) return "64th";
+        if (duration <= .13) return "32nd";
         if (duration <= .26) return "16th";
         if (duration <= .76) return "eighth";
         if (duration <= 1.01) return "quarter";
@@ -674,11 +759,16 @@
       function musicXml(project) {
         const divisions = 480;
         const barBeats = beatsInBar(project);
-        const maxMeasure = Math.max(project.measureCount, ...project.notes.map(note => note.measure), 1);
+        const maxMeasure = Math.max(project.measureCount, ...project.notes.map(note => note.measure), ...(project.rests || []).map(rest => rest.measure), 1);
         const notesByMeasure = new Map();
         for (const note of project.notes) {
           if (!notesByMeasure.has(note.measure)) notesByMeasure.set(note.measure, []);
           notesByMeasure.get(note.measure).push(note);
+        }
+        const restsByMeasure = new Map();
+        for (const rest of project.rests || []) {
+          if (!restsByMeasure.has(rest.measure)) restsByMeasure.set(rest.measure, []);
+          restsByMeasure.get(rest.measure).push(rest);
         }
         const fifths = KEY_FIFTHS[project.key] ?? 0;
         const grandStaff = project.instrument === "Piano";
@@ -692,6 +782,11 @@
             if (!groups.has(at)) groups.set(at, []);
             groups.get(at).push(note);
           }
+          for (const rest of restsByMeasure.get(measureNumber) || []) {
+            const at = Math.round(rest.beat * divisions);
+            if (!groups.has(at)) groups.set(at, []);
+            groups.get(at).push({ ...rest, isRest: true });
+          }
           let cursor = 0;
           const body = [];
           for (const [at, group] of [...groups.entries()].sort((a, b) => a[0] - b[0])) {
@@ -702,14 +797,24 @@
               body.push(`<backup><duration>${cursor - at}</duration></backup>`);
               cursor = at;
             }
+            if (group.length === 1 && group[0].isRest) {
+              const restDuration = Math.max(1, Math.round(group[0].duration * divisions));
+              const beats = restDuration / divisions;
+              body.push(`<note><rest/><duration>${restDuration}</duration><voice>1</voice><type>${noteType(beats)}</type>${noteDot(beats)}<staff>1</staff></note>`);
+              cursor = at + restDuration;
+              continue;
+            }
             const groupDuration = Math.max(...group.map(note => Math.max(1, Math.round(note.duration * divisions))));
             const dynamic = DYNAMICS.includes(group[0].dynamic) ? group[0].dynamic : "mf";
             const dynamicStaff = grandStaff && group[0].hand === "L" ? 2 : 1;
             body.push(`<direction placement="below"><direction-type><dynamics><${dynamic}/></dynamics></direction-type><staff>${dynamicStaff}</staff></direction>`);
             group.forEach((note, index) => {
-              const fingering = note.finger ? `<notations><technical><fingering>${escXml(note.finger)}</fingering></technical></notations>` : "";
+              const ornamentXml = { mordent: "<ornaments><mordent/></ornaments>", turn: "<ornaments><turn/></ornaments>", trill: "<ornaments><trill-mark/></ornaments>" }[note.ornament] || "";
+              const notationXml = `${ornamentXml}${note.finger ? `<technical><fingering>${escXml(note.finger)}</fingering></technical>` : ""}`;
+              const fingering = notationXml ? `<notations>${notationXml}</notations>` : "";
+              const graceXml = note.ornament === "acciaccatura" ? '<grace slash="yes"/>' : note.ornament === "appoggiatura" ? "<grace/>" : "";
               const staff = grandStaff && note.hand === "L" ? 2 : 1;
-              body.push(`<note>${index ? "<chord/>" : ""}${xmlPitch(note.pitch)}<duration>${Math.max(1, Math.round(note.duration * divisions))}</duration><voice>1</voice><type>${noteType(note.duration)}</type>${noteDot(note.duration)}<staff>${staff}</staff>${fingering}</note>`);
+              body.push(`<note>${graceXml}${index ? "<chord/>" : ""}${xmlPitch(note.pitch)}<duration>${Math.max(1, Math.round(note.duration * divisions))}</duration><voice>1</voice><type>${noteType(note.duration)}</type>${noteDot(note.duration)}<staff>${staff}</staff>${fingering}</note>`);
             });
             cursor = Math.max(cursor, at + groupDuration);
           }
@@ -731,6 +836,110 @@
         } catch (error) {
           $("#export-error").textContent = error.message;
         }
+      }
+      function scoreSheetSvg(project) {
+        const maxMeasure = Math.max(project.measureCount, ...project.notes.map(note => note.measure), 1);
+        const barBeats = beatsInBar(project);
+        const grandStaff = project.instrument === "Piano" || project.notes.some(note => note.hand === "L");
+        const measuresPerSystem = 4;
+        const pageWidth = 1120;
+        const left = 42;
+        const right = 36;
+        const measureWidth = (pageWidth - left - right) / measuresPerSystem;
+        const systemHeight = grandStaff ? 220 : 145;
+        const headerHeight = 145;
+        const systemCount = Math.ceil(maxMeasure / measuresPerSystem);
+        const pageHeight = headerHeight + systemCount * systemHeight + 45;
+        const steps = { C: 0, D: 1, E: 2, F: 3, G: 4, A: 5, B: 6 };
+        const elements = [];
+        const addText = (x, y, value, size = 12, weight = "normal") => `<text x="${x}" y="${y}" font-family="Georgia, 'Times New Roman', serif" font-size="${size}" font-weight="${weight}">${escXml(value)}</text>`;
+
+        elements.push(`<rect width="${pageWidth}" height="${pageHeight}" fill="#fff"/>`);
+        elements.push(addText(left, 48, project.title || "Untitled score", 28, "bold"));
+        if (project.composer) elements.push(addText(left, 72, project.composer, 14));
+        elements.push(addText(left, 98, `${project.instrument}  ·  ${project.tempo} BPM  ·  ${project.key}  ·  ${project.meter}`, 13));
+
+        for (let measure = 1; measure <= maxMeasure; measure++) {
+          const systemIndex = Math.floor((measure - 1) / measuresPerSystem);
+          const slot = (measure - 1) % measuresPerSystem;
+          const x = left + slot * measureWidth;
+          const yTop = headerHeight + systemIndex * systemHeight;
+          const trebleTop = yTop + 28;
+          const trebleBottom = trebleTop + 44;
+          const bassTop = yTop + 104;
+          const bassBottom = bassTop + 44;
+          const staffLeft = x + 25;
+          const staffRight = x + measureWidth - 8;
+          const staffLines = (top, bottom) => Array.from({ length: 5 }, (_, i) => {
+            const y = bottom - i * 11;
+            return `<line x1="${staffLeft}" y1="${y}" x2="${staffRight}" y2="${y}" stroke="#222" stroke-width="1"/>`;
+          }).join("");
+          elements.push(addText(x + 4, yTop + 16, String(measure), 11));
+          elements.push(staffLines(trebleTop, trebleBottom));
+          if (grandStaff) elements.push(staffLines(bassTop, bassBottom));
+          elements.push(`<line x1="${staffRight}" y1="${trebleTop}" x2="${staffRight}" y2="${grandStaff ? bassBottom : trebleBottom}" stroke="#222" stroke-width="1.2"/>`);
+          elements.push(addText(x + 1, trebleBottom - 8, "𝄞", 31));
+          if (grandStaff) elements.push(addText(x + 1, bassBottom - 8, "𝄢", 25));
+
+          const measureNotes = sortedNotes(project).filter(note => note.measure === measure);
+          const byBeat = new Map();
+          measureNotes.forEach(note => {
+            const key = String(note.beat);
+            if (!byBeat.has(key)) byBeat.set(key, []);
+            byBeat.get(key).push(note);
+          });
+          for (const notes of byBeat.values()) notes.forEach((note, chordIndex) => {
+            const isBass = grandStaff && note.hand === "L";
+            const staffBottom = isBass ? bassBottom : trebleBottom;
+            const baseStep = isBass ? (2 * 7 + 4) : (4 * 7 + 2);
+            const pitchMatch = /^([A-G])([#b]?)(-?\d+)$/.exec(note.pitch);
+            if (!pitchMatch) return;
+            const pitchStep = Number(pitchMatch[3]) * 7 + steps[pitchMatch[1]];
+            const noteY = staffBottom - (pitchStep - baseStep) * 5.5;
+            const beatX = staffLeft + 38 + (Math.min(barBeats, Math.max(0, note.beat)) / barBeats) * Math.max(36, measureWidth - 82);
+            const noteX = beatX + chordIndex * 4;
+            const hollow = Number(note.duration) >= 2;
+            const stemless = Number(note.duration) >= 4;
+            const stemX = noteX + (noteY > staffBottom - 22 ? 4 : -4);
+            const stemEnd = noteY > staffBottom - 22 ? noteY - 25 : noteY + 25;
+            const notehead = `<ellipse cx="${noteX}" cy="${noteY}" rx="5.2" ry="3.8" transform="rotate(-20 ${noteX} ${noteY})" fill="${hollow ? "white" : "#111"}" stroke="#111" stroke-width="1.4"/>`;
+            const ledgerLines = [];
+            for (let ledgerY = staffBottom - 55; noteY < ledgerY; ledgerY -= 11) ledgerLines.push(`<line x1="${noteX - 9}" y1="${ledgerY}" x2="${noteX + 9}" y2="${ledgerY}" stroke="#222" stroke-width="1"/>`);
+            for (let ledgerY = staffBottom + 11; noteY > ledgerY; ledgerY += 11) ledgerLines.push(`<line x1="${noteX - 9}" y1="${ledgerY}" x2="${noteX + 9}" y2="${ledgerY}" stroke="#222" stroke-width="1"/>`);
+            const accidental = pitchMatch[2] === "#" ? "♯" : pitchMatch[2] === "b" ? "♭" : "";
+            const flagCount = Number(note.duration) < 1 ? (Number(note.duration) <= 0.25 ? 2 : 1) : 0;
+            const flags = Array.from({ length: flagCount }, (_, i) => `<path d="M ${stemX} ${stemEnd + i * 8} q 13 1 8 12" fill="none" stroke="#111" stroke-width="1.6"/>`).join("");
+            const dot = Math.abs(Number(note.duration) % 1) > 0.01 ? `<circle cx="${noteX + 10}" cy="${noteY - 1}" r="1.8" fill="#111"/>` : "";
+            elements.push(`<g>${ledgerLines.join("")}${accidental ? addText(noteX - 14, noteY + 4, accidental, 14) : ""}${notehead}${stemless ? "" : `<line x1="${stemX}" y1="${noteY}" x2="${stemX}" y2="${stemEnd}" stroke="#111" stroke-width="1.4"/>${flags}`}${dot}<title>${escXml(`${note.pitch}, measure ${measure}, beat ${note.beat + 1}`)}</title></g>`);
+          });
+        }
+        return `<svg xmlns="http://www.w3.org/2000/svg" width="11.67in" height="${(pageHeight / 96).toFixed(2)}in" viewBox="0 0 ${pageWidth} ${pageHeight}" role="img" aria-label="${escXml(project.title)} sheet music">${elements.join("")}</svg>`;
+      }
+      function exportScoreSheet() {
+        const project = current();
+        if (!project) return;
+        try {
+          download(new Blob([scoreSheetSvg(project)], { type: "image/svg+xml;charset=utf-8" }), projectFileName(project, "svg"));
+          closeDialogs();
+          showToast("Printable score sheet downloaded as SVG.");
+        } catch (error) {
+          $("#export-error").textContent = error.message;
+        }
+      }
+      function printScoreSheet() {
+        if (!current()) return;
+        closeDialogs();
+        const previousView = state.view;
+        const previousNoteNamesVisible = state.noteNamesVisible;
+        state.view = "studio";
+        state.noteNamesVisible = false;
+        render();
+        window.requestAnimationFrame(() => {
+          window.print();
+          state.view = previousView;
+          state.noteNamesVisible = previousNoteNamesVisible;
+          render();
+        });
       }
       function variableLength(value) {
         let number = Math.max(0, Math.floor(value));
@@ -914,9 +1123,10 @@
       }
       function downloadAction(kind) {
         if (kind === "export-midi") exportMidi();
+        else if (kind === "export-score-sheet") exportScoreSheet();
         else if (kind === "export-musicxml") exportMusicXml();
         else if (kind === "export-json") exportJson();
-        else if (kind === "print") { closeDialogs(); window.print(); }
+        else if (kind === "print") printScoreSheet();
       }
       function keyOptions(selected) {
         return Object.keys(KEY_FIFTHS).map(key => `<option value="${esc(key)}" ${key === selected ? "selected" : ""}>${esc(key)}</option>`).join("");
@@ -933,9 +1143,10 @@
         const lineBase = hand === "L" ? 130 : 75;
         return lineBase - (diatonic - base) * 5.5;
       }
-      function renderMeasure(project, measureNumber, notesByMeasure) {
+      function renderMeasure(project, measureNumber, notesByMeasure, restsByMeasure = new Map()) {
         const measureNotes = notesByMeasure.get(measureNumber) || [];
-        if (!measureNotes.length) return `<article class="measure"><div class="measure-top"><span>Measure ${measureNumber}</span><span>${project.meter}</span></div><div class="measure-empty">Empty measure</div></article>`;
+        const measureRests = restsByMeasure.get(measureNumber) || [];
+        if (!measureNotes.length && !measureRests.length) return `<article class="measure"><div class="measure-top"><span>Measure ${measureNumber}</span><span>${project.meter}</span></div><div class="measure-empty">Empty measure</div></article>`;
         const trebleLines = [0, 1, 2, 3, 4].map(step => `<line class="staff-line" x1="25" y1="${75 - step * 11}" x2="221" y2="${75 - step * 11}"/>`).join("");
         const bassLines = [0, 1, 2, 3, 4].map(step => `<line class="staff-line" x1="25" y1="${130 - step * 11}" x2="221" y2="${130 - step * 11}"/>`).join("");
         const notesSvg = measureNotes.map(note => {
@@ -949,12 +1160,21 @@
           const accidental = note.pitch.includes("#") ? "♯" : note.pitch.includes("b") ? "♭" : "";
           const notehead = note.duration >= 2 ? "note-head hollow" : "note-head";
           const stem = note.duration >= 4 ? "" : `<line class="note-stem" x1="${x + 3.7}" y1="${y}" x2="${x + 3.7}" y2="${y - 19}"/>`;
+          const flagCount = note.duration <= .07 ? 4 : note.duration <= .13 ? 3 : note.duration <= .26 ? 2 : note.duration <= .51 ? 1 : 0;
+          const flags = flagCount ? Array.from({ length: flagCount }, (_, i) => `<path d="M ${x + 4} ${y - 19 + i * 4} q 13 5 8 13 q -2 -6 -8 -6" fill="#222"/>`).join("") : "";
+          const ornamentLabel = { acciaccatura: "♬̸", appoggiatura: "♬", mordent: "〽", turn: "S", trill: "tr" }[note.ornament] || "";
           const noteMark = state.noteNamesVisible
             ? `<text class="note-name-label" x="${x}" y="${y}">${esc(note.pitch)}</text>`
-            : `<ellipse class="${notehead}" cx="${x}" cy="${y}" rx="4.3" ry="3.1" transform="rotate(-20 ${x} ${y})"/>${stem}${accidental ? `<text class="note-accidental" x="${x - 12}" y="${y + 3}">${accidental}</text>` : ""}`;
+            : `<ellipse class="${notehead}" cx="${x}" cy="${y}" rx="4.3" ry="3.1" transform="rotate(-20 ${x} ${y})"/>${stem}${flags}${accidental ? `<text class="note-accidental" x="${x - 12}" y="${y + 3}">${accidental}</text>` : ""}${ornamentLabel ? `<text x="${x - 3}" y="${y - 24}" font-size="11" font-weight="700">${ornamentLabel}</text>` : ""}`;
           return `${ledger}<g class="score-note" data-note-id="${esc(note.id)}"><title>${esc(note.pitch)}, measure ${note.measure}, beat ${note.beat + 1}, ${note.duration} beats</title>${noteMark}</g>`;
         }).join("");
-        return `<article class="measure" data-measure="${measureNumber}"><div class="measure-top"><span>Measure ${measureNumber}</span><span>${project.meter}</span></div><svg viewBox="0 0 230 158" role="img" aria-label="Measure ${measureNumber}: ${measureNotes.map(note => note.pitch).join(", ")}"><text x="3" y="57" fill="#849087" font-size="29" font-family="Georgia,serif">𝄞</text><text x="3" y="114" fill="#849087" font-size="23" font-family="Georgia,serif">𝄢</text>${trebleLines}${bassLines}${notesSvg}<line class="bar-line" x1="224" y1="31" x2="224" y2="141"/></svg></article>`;
+        const restsSvg = measureRests.map(rest => {
+          const x = 33 + Math.min(beatsInBar(project), Math.max(0, rest.beat)) / beatsInBar(project) * 176;
+          const symbol = rest.duration >= 3.5 ? "𝄻" : rest.duration >= 1.5 ? "𝄼" : rest.duration >= .75 ? "𝄽" : rest.duration >= .375 ? "𝄾" : rest.duration >= .1875 ? "𝄿" : rest.duration >= .09375 ? "𝅀" : "𝅁";
+          const dotted = [0.09375, 0.1875, 0.375, 0.75, 1.5, 3].some(value => Math.abs(value - rest.duration) < .001) ? " ·" : "";
+          return `<text x="${x}" y="79" text-anchor="middle" font-size="19" title="${rest.duration}-beat rest">${symbol}${dotted}</text>`;
+        }).join("");
+        return `<article class="measure" data-measure="${measureNumber}"><div class="measure-top"><span>Measure ${measureNumber}</span><span>${project.meter}</span></div><svg viewBox="0 0 230 158" role="img" aria-label="Measure ${measureNumber}: ${measureNotes.map(note => note.pitch).join(", ")}"><text x="3" y="57" fill="#849087" font-size="29" font-family="Georgia,serif">𝄞</text><text x="3" y="114" fill="#849087" font-size="23" font-family="Georgia,serif">𝄢</text>${trebleLines}${bassLines}${notesSvg}${restsSvg}<line class="bar-line" x1="224" y1="31" x2="224" y2="141"/></svg></article>`;
       }
       function analyses(project) {
         const issues = [];
@@ -1002,25 +1222,41 @@
       function renderNotesTable(project) {
         const notes = sortedNotes(project);
         if (!notes.length) return `<div class="empty-notes">This score has no notes yet.<br>Use <b>Add note</b>, paste a sequence, or import MusicXML.</div>`;
-        const rows = notes.map((note, index) => `<tr data-note-row="${esc(note.id)}"><td><span class="row-number">${index + 1}</span></td><td><input aria-label="Pitch, note ${index + 1}" type="text" list="pitch-list" data-note-field="pitch" data-note-id="${esc(note.id)}" value="${esc(note.pitch)}"></td><td><input aria-label="Measure, note ${index + 1}" type="number" min="1" step="1" data-note-field="measure" data-note-id="${esc(note.id)}" value="${note.measure}"></td><td><input aria-label="Beat, note ${index + 1}" type="number" min="1" step="0.25" data-note-field="beat" data-note-id="${esc(note.id)}" value="${Number(note.beat) + 1}"></td><td><input aria-label="Duration, note ${index + 1}" type="number" min="0.0625" step="0.0625" data-note-field="duration" data-note-id="${esc(note.id)}" value="${esc(note.duration)}"></td><td><select aria-label="Hand, note ${index + 1}" data-note-field="hand" data-note-id="${esc(note.id)}"><option value="R" ${note.hand === "R" ? "selected" : ""}>RH</option><option value="L" ${note.hand === "L" ? "selected" : ""}>LH</option></select></td><td><input aria-label="Fingering, note ${index + 1}" title="Suggested fingering (1–5)" type="number" min="1" max="5" step="1" data-note-field="finger" data-note-id="${esc(note.id)}" value="${esc(note.finger)}" placeholder="–"></td><td><select aria-label="Dynamic, note ${index + 1}" data-note-field="dynamic" data-note-id="${esc(note.id)}">${DYNAMICS.map(dynamic => `<option value="${dynamic}" ${note.dynamic === dynamic ? "selected" : ""}>${dynamic}</option>`).join("")}</select></td><td><span class="row-number" title="${note.confidence == null ? "No model activation score" : "Uncalibrated model activation estimate"}">${note.confidence == null ? "—" : `${Math.round(note.confidence * 100)}%`}</span></td><td><button class="delete-row" type="button" data-action="delete-note" data-note-id="${esc(note.id)}" aria-label="Delete ${esc(note.pitch)}">×</button></td></tr>`).join("");
-        return `<datalist id="pitch-list">${NOTE_OPTIONS.map(pitch => `<option value="${pitch}">`).join("")}</datalist><div class="notes-scroll"><table class="notes-table"><thead><tr><th style="width:28px">#</th><th style="width:59px">Pitch</th><th style="width:48px">Bar</th><th style="width:47px">Beat</th><th style="width:72px">Length</th><th style="width:43px">Hand</th><th style="width:45px">Finger</th><th style="width:48px">Dyn.</th><th style="width:42px">AI</th><th style="width:32px"></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        const pageCount = Math.max(1, Math.ceil(notes.length / NOTES_PER_PAGE));
+        state.notePage = Math.min(Math.max(0, state.notePage || 0), pageCount - 1);
+        const start = state.notePage * NOTES_PER_PAGE;
+        const rows = notes.slice(start, start + NOTES_PER_PAGE).map((note, index) => {
+          const rowNumber = start + index + 1;
+          return `<tr data-note-row="${esc(note.id)}"><td><span class="row-number">${rowNumber}</span></td><td><input aria-label="Pitch, note ${rowNumber}" type="text" list="pitch-list" data-note-field="pitch" data-note-id="${esc(note.id)}" value="${esc(note.pitch)}"></td><td><input aria-label="Measure, note ${rowNumber}" type="number" min="1" step="1" data-note-field="measure" data-note-id="${esc(note.id)}" value="${note.measure}"></td><td><input aria-label="Beat, note ${rowNumber}" type="number" min="1" step="0.0625" data-note-field="beat" data-note-id="${esc(note.id)}" value="${Number(note.beat) + 1}"></td><td><input aria-label="Duration, note ${rowNumber}" type="number" min="0.0625" step="0.0625" data-note-field="duration" data-note-id="${esc(note.id)}" value="${esc(note.duration)}"></td><td><select aria-label="Ornament, note ${rowNumber}" data-note-field="ornament" data-note-id="${esc(note.id)}"><option value="">None</option><option value="acciaccatura" ${note.ornament === "acciaccatura" ? "selected" : ""}>Acciaccatura</option><option value="appoggiatura" ${note.ornament === "appoggiatura" ? "selected" : ""}>Appoggiatura</option><option value="mordent" ${note.ornament === "mordent" ? "selected" : ""}>Mordent</option><option value="turn" ${note.ornament === "turn" ? "selected" : ""}>Turn</option><option value="trill" ${note.ornament === "trill" ? "selected" : ""}>Trill</option></select></td><td><select aria-label="Hand, note ${rowNumber}" data-note-field="hand" data-note-id="${esc(note.id)}"><option value="R" ${note.hand === "R" ? "selected" : ""}>RH</option><option value="L" ${note.hand === "L" ? "selected" : ""}>LH</option></select></td><td><input aria-label="Fingering, note ${rowNumber}" title="Suggested fingering (1–5)" type="number" min="1" max="5" step="1" data-note-field="finger" data-note-id="${esc(note.id)}" value="${esc(note.finger)}" placeholder="–"></td><td><select aria-label="Dynamic, note ${rowNumber}" data-note-field="dynamic" data-note-id="${esc(note.id)}">${DYNAMICS.map(dynamic => `<option value="${dynamic}" ${note.dynamic === dynamic ? "selected" : ""}>${dynamic}</option>`).join("")}</select></td><td><span class="row-number" title="${note.confidence == null ? "No model activation score" : "Uncalibrated model activation estimate"}">${note.confidence == null ? "—" : `${Math.round(note.confidence * 100)}%`}</span></td><td><button class="delete-row" type="button" data-action="delete-note" data-note-id="${esc(note.id)}" aria-label="Delete ${esc(note.pitch)}">×</button></td></tr>`;
+        }).join("");
+        const pageControls = pageCount > 1 ? `<div class="notes-actions" aria-label="Note pages"><button class="button" type="button" data-action="note-page" data-direction="previous" ${state.notePage === 0 ? "disabled" : ""}>Previous notes</button><span>Notes ${start + 1}–${Math.min(notes.length, start + NOTES_PER_PAGE)} of ${notes.length}</span><button class="button" type="button" data-action="note-page" data-direction="next" ${state.notePage >= pageCount - 1 ? "disabled" : ""}>Next notes</button></div>` : "";
+        return `<datalist id="pitch-list">${NOTE_OPTIONS.map(pitch => `<option value="${pitch}">`).join("")}</datalist><div class="notes-scroll"><table class="notes-table"><thead><tr><th style="width:28px">#</th><th style="width:59px">Pitch</th><th style="width:48px">Bar</th><th style="width:47px">Beat</th><th style="width:72px">Length</th><th>Ornament</th><th style="width:43px">Hand</th><th style="width:45px">Finger</th><th style="width:48px">Dyn.</th><th style="width:42px">AI</th><th style="width:32px"></th></tr></thead><tbody>${rows}</tbody></table></div>${pageControls}`;
+      }      function renderRestsTable(project) {
+        const rests = [...(project.rests || [])].sort((a, b) => a.measure - b.measure || a.beat - b.beat);
+        if (!rests.length) return "";
+        return `<div class="notes-scroll" aria-label="Entered rests"><table class="notes-table"><thead><tr><th>Rest</th><th>Measure</th><th>Beat</th><th>Duration</th><th></th></tr></thead><tbody>${rests.map((rest, index) => `<tr><td>${index + 1}</td><td>${rest.measure}</td><td>${rest.beat + 1}</td><td>${rest.duration} beat${rest.duration === 1 ? "" : "s"}</td><td><button class="delete-row" type="button" data-action="delete-rest" data-rest-id="${esc(rest.id)}" aria-label="Delete rest">×</button></td></tr>`).join("")}</tbody></table></div>`;
       }
       function commonHead(title, description, actions = "") {
         return `<div class="page-head"><div><div class="eyebrow">Sonora music workspace</div><h1>${title}</h1><p class="subtitle">${description}</p></div>${actions}</div>`;
       }
       function renderStudio(project) {
         if (!project) return `${commonHead("Your score studio", "Create or import a score to begin.")}<button class="button primary" data-action="new-project">Create a score</button>`;
-        const maxMeasure = Math.max(project.measureCount, ...project.notes.map(note => note.measure), 1);
+        const maxMeasure = Math.max(project.measureCount, ...project.notes.map(note => note.measure), ...(project.rests || []).map(rest => rest.measure), 1);
         const notesByMeasure = new Map();
         for (const note of project.notes) {
           if (!notesByMeasure.has(note.measure)) notesByMeasure.set(note.measure, []);
           notesByMeasure.get(note.measure).push(note);
         }
+        const restsByMeasure = new Map();
+        for (const rest of project.rests || []) {
+          if (!restsByMeasure.has(rest.measure)) restsByMeasure.set(rest.measure, []);
+          restsByMeasure.get(rest.measure).push(rest);
+        }
         const issues = analyses(project);
         const chords = chordNames(project);
         const lastDate = project.updatedAt ? new Date(project.updatedAt).toLocaleDateString() : "This device";
         const settingBar = `<section class="card toolbar-card" aria-label="Score settings"><div class="project-title-wrap"><label class="field-label" for="project-title">Score title</label><input id="project-title" class="title-input" type="text" maxlength="100" data-project-field="title" value="${esc(project.title)}"></div><div class="settings"><label class="setting wide"><span class="field-label">Composer</span><input type="text" maxlength="100" placeholder="Optional" data-project-field="composer" value="${esc(project.composer)}"></label><label class="setting wide"><span class="field-label">Instrument</span><select data-project-field="instrument">${["Piano", "Guitar", "Violin", "Flute", "Other"].map(instrument => `<option ${project.instrument === instrument ? "selected" : ""}>${instrument}</option>`).join("")}</select></label><label class="setting"><span class="field-label">Tempo · BPM</span><input type="number" min="1" data-project-field="tempo" value="${project.tempo}"></label><label class="setting"><span class="field-label">Measures</span><input type="number" min="1" step="1" data-project-field="measureCount" value="${maxMeasure}"></label><label class="setting"><span class="field-label">Time</span><input type="text" maxlength="16" placeholder="4/4" data-project-field="meter" value="${esc(project.meter)}"></label><label class="setting wide"><span class="field-label">Key</span><select data-project-field="key">${keyOptions(project.key)}</select></label></div></section>`;
-        const measures = Array.from({ length: maxMeasure }, (_, index) => renderMeasure(project, index + 1, notesByMeasure)).join("");
+        const measures = Array.from({ length: maxMeasure }, (_, index) => renderMeasure(project, index + 1, notesByMeasure, restsByMeasure)).join("");
         const issueHtml = issues.length ? issues.map(issue => `<div class="notice-item ${issue.kind === "error" ? "error" : ""}"><span class="notice-mark">${issue.kind === "error" ? "!" : "•"}</span><span>${esc(issue.text)}</span></div>`).join("") : `<div class="notice-empty">No meter or instrument-range flags. This rule check is advisory, not a substitute for music-theory review.</div>`;
         const chordHtml = chords.map(item => `<span class="chord-chip"><b>m.${item.measure}</b>&nbsp; ${esc(item.chord)}</span>`).join("");
         const noteCount = project.notes.length;
@@ -1029,12 +1265,13 @@
         const confidenceDescription = project.analysis?.description || "This score was entered or imported without an AI confidence estimate.";
         return `${commonHead("Score studio", "Edit every note, check the notation, and hear it back.")}${settingBar}<div class="editor-grid">
           <section class="card score-card" aria-label="Score notation">
+            <div class="print-score-heading"><strong>${esc(project.title)}</strong>${project.composer ? `<span>${esc(project.composer)}</span>` : ""}<span>${esc(project.instrument)} · ${project.tempo} BPM · ${esc(project.key)} · ${esc(project.meter)}</span></div>
             <div class="card-head"><div><h2>Notation preview</h2><p>${esc(project.instrument)} · ${noteCount} note${noteCount === 1 ? "" : "s"} · ${maxMeasure} measure${maxMeasure === 1 ? "" : "s"}</p></div><div class="card-head-actions"><button class="button" type="button" data-action="toggle-note-names" aria-pressed="${state.noteNamesVisible}" title="Replace note symbols with their pitch names">${state.noteNamesVisible ? "Show symbols" : "Show note names"}</button><button class="button" type="button" data-action="undo" ${state.undo.length ? "" : "disabled"} aria-label="Undo">↶</button><button class="button" type="button" data-action="redo" ${state.redo.length ? "" : "disabled"} aria-label="Redo">↷</button><button class="button" type="button" data-action="transpose-down" aria-label="Transpose down">−½</button><button class="button" type="button" data-action="transpose-up" aria-label="Transpose up">+½</button></div></div>
             <div class="score-scroll"><div class="measure-grid">${measures}</div></div>
             <div class="score-meta"><span class="meta-chip">${esc(project.key)}</span><span class="meta-chip">${project.tempo} BPM</span><span class="meta-chip">${esc(project.meter)} time</span><span class="meta-chip">${esc(lastDate)}</span></div>
           </section>
           <div class="side-stack">
-            <section class="card notes-card" aria-label="Editable note list"><div class="card-head"><div><h2>Every note</h2><p>Edit pitch, timing, hand, fingering, and dynamics.</p></div><span class="note-count">${noteCount} total</span></div>${renderNotesTable(project)}<div class="notes-actions"><button class="button" type="button" data-action="add-note">＋ Add note</button><button class="button" type="button" data-action="add-chord">＋ Chord tone</button><button class="button" type="button" data-action="add-measure">＋ Measure</button></div></section>
+            <section class="card notes-card" aria-label="Editable note list"><div class="card-head"><div><h2>Every note</h2><p>Edit pitch, timing, hand, fingering, and dynamics.</p></div><span class="note-count">${noteCount} total</span></div>${renderNotesTable(project)}${renderRestsTable(project)}<div class="notes-actions"><button class="button" type="button" data-action="add-note">＋ Add note</button><button class="button" type="button" data-action="add-chord">＋ Chord tone</button><button class="button" type="button" data-action="add-measure">＋ Measure</button><button class="button" type="button" data-action="squeeze-overflow">Squeeze overflow</button><button class="button" type="button" data-action="add-rest" data-duration="1">＋ Quarter rest</button><button class="button" type="button" data-action="add-rest" data-duration="1.5">＋ Dotted rest</button><button class="button" type="button" data-action="add-rest" data-duration="0.5">＋ Eighth rest</button><button class="button" type="button" data-action="add-rest" data-duration="0.25">＋ Sixteenth rest</button><button class="button" type="button" data-action="add-rest" data-duration="0.75">＋ Dotted eighth rest</button><button class="button" type="button" data-action="add-rest" data-duration="0.375">＋ Dotted sixteenth rest</button><button class="button" type="button" data-action="add-rest" data-duration="0.125">＋ Thirty-second rest</button><button class="button" type="button" data-action="add-rest" data-duration="0.0625">＋ Sixty-fourth rest</button><button class="button" type="button" data-action="add-rest" data-duration="3">＋ Dotted half rest</button><button class="button" type="button" data-action="add-rest" data-multibars="4">＋ 4-bar rest</button></div></section>
             <section class="card" aria-label="AI confidence estimate"><div class="card-head"><div><h2>Analysis confidence</h2><p>Uncertain notes are highlighted in the note list.</p></div></div><div class="harmony">${confidenceScore}</div><div class="confidence-note">${esc(confidenceDescription)}${project.analysis?.notesScored ? ` · ${project.analysis.notesScored} notes scored` : ""}</div></section>
             <section class="card" aria-label="Music playback"><div class="card-head"><div><h2>Play &amp; practice</h2><p>Choose an instrument-style synthesized tone for playback.</p></div></div><div class="practice-bar"><button class="play-button" type="button" data-action="${state.playing ? "stop" : "play"}">${state.playing ? "■ Stop" : "▶ Play"}</button><select class="speed-select" aria-label="Playback speed" id="play-speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option></select><select class="sound-select" aria-label="Playback sound" id="playback-sound">${PLAYBACK_SOUNDS.map(sound => `<option value="${sound}" ${project.playbackSound === sound ? "selected" : ""}>${sound}</option>`).join("")}</select><span class="play-status" id="play-status">${state.playing ? "Playing score…" : `${project.tempo} BPM · synthesized locally`}</span></div></section>
             <section class="card" aria-label="Score checks"><div class="card-head"><div><h2>Score checks</h2><p>Meter and instrument-range checks</p></div></div><div class="notice-list">${issueHtml}</div></section>
@@ -1054,10 +1291,15 @@
         const startMeasure = Math.min(maxMeasure, Math.max(1, Number(state.practiceStart) || 1));
         const endMeasure = Math.min(maxMeasure, Math.max(startMeasure, Number(state.practiceEnd) || maxMeasure));
         const hand = ["both", "R", "L"].includes(state.practiceHand) ? state.practiceHand : "both";
-        const notes = sortedNotes(project).filter(note => note.measure >= startMeasure && note.measure <= endMeasure && (hand === "both" || note.hand === hand));
-        const rows = notes.map(note => `<button class="practice-note" type="button" data-action="preview-note" data-note-id="${esc(note.id)}" data-practice-note="${esc(note.id)}" aria-label="Hear ${esc(note.pitch)}, measure ${note.measure}, beat ${note.beat + 1}"><span>m. ${note.measure}</span><b>${esc(note.pitch)}</b><span>Beat ${note.beat + 1} · ${note.duration} beat${note.duration === 1 ? "" : "s"}</span><small>${note.dynamic || "mf"}${note.hand === "L" ? " · LH" : " · RH"}</small></button>`).join("");
+        const notes = sortedNotes(project).filter(note => note.measure >= startMeasure && note.measure <= endMeasure && (hand === "both" || note.hand === hand));
+        const pageCount = Math.max(1, Math.ceil(notes.length / NOTES_PER_PAGE));
+        state.notePage = Math.min(Math.max(0, state.notePage || 0), pageCount - 1);
+        const start = state.notePage * NOTES_PER_PAGE;
+        const visibleNotes = notes.slice(start, start + NOTES_PER_PAGE);
+        const pageControls = pageCount > 1 ? `<div class="notes-actions"><button class="button" type="button" data-action="note-page" data-direction="previous" ${state.notePage === 0 ? "disabled" : ""}>Previous notes</button><span>Notes ${start + 1}–${Math.min(notes.length, start + NOTES_PER_PAGE)} of ${notes.length}</span><button class="button" type="button" data-action="note-page" data-direction="next" ${state.notePage >= pageCount - 1 ? "disabled" : ""}>Next notes</button></div>` : "";
+        const rows = visibleNotes.map(note => `<button class="practice-note" type="button" data-action="preview-note" data-note-id="${esc(note.id)}" data-practice-note="${esc(note.id)}" aria-label="Hear ${esc(note.pitch)}, measure ${note.measure}, beat ${note.beat + 1}"><span>m. ${note.measure}</span><b>${esc(note.pitch)}</b><span>Beat ${note.beat + 1} · ${note.duration} beat${note.duration === 1 ? "" : "s"}</span><small>${note.dynamic || "mf"}${note.hand === "L" ? " · LH" : " · RH"}</small></button>`).join("");
         const speed = [0.5, 0.75, 1].includes(Number(state.practiceSpeed)) ? Number(state.practiceSpeed) : 1;
-        return `${commonHead("Practice room", `${esc(project.title)} · ${esc(project.instrument)} · ${project.tempo} BPM`, `<button class="button primary" type="button" data-action="${state.playing ? "stop" : "play"}">${state.playing ? "■ Stop" : "▶ Play section"}</button>`)}<div class="practice-layout"><section class="card"><div class="card-head"><div><h2>Practice section</h2><p>Choose a passage and tap any note to hear it.</p></div><span class="note-count">${notes.length} note${notes.length === 1 ? "" : "s"}</span></div><div class="practice-progress" role="progressbar" aria-label="Practice playback progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="practice-progress"></span></div><div class="practice-controls"><label>From measure<input id="practice-start" type="number" min="1" value="${startMeasure}"></label><label>To measure<input id="practice-end" type="number" min="1" value="${endMeasure}"></label><label>Hands<select id="practice-hand"><option value="both" ${hand === "both" ? "selected" : ""}>Both hands</option><option value="R" ${hand === "R" ? "selected" : ""}>Right hand</option><option value="L" ${hand === "L" ? "selected" : ""}>Left hand</option></select></label><label>Practice speed<select id="practice-speed"><option value="0.5" ${speed === 0.5 ? "selected" : ""}>Slow · 0.5×</option><option value="0.75" ${speed === 0.75 ? "selected" : ""}>Steady · 0.75×</option><option value="1" ${speed === 1 ? "selected" : ""}>Score tempo · 1×</option></select></label><label class="practice-loop"><input id="practice-loop" type="checkbox" ${state.practiceLoop ? "checked" : ""}> Repeat this section</label></div><div class="practice-notes">${rows || `<div class="empty-notes">${project.notes.length ? "No notes in this section for the selected hand. Try Both hands or another measure range." : "Add notes in Studio to start practicing."}</div>`}</div></section><aside class="card practice-tip"><h2>Make it your practice</h2><p>Start slowly with one hand, then widen the measure range and try both hands. Turn on repeat to loop the selected passage. Tap a note in the list to hear that pitch on its own.</p><p style="margin-top:10px">Playback uses a synthesized ${esc(project.playbackSound)}-style tone, not a sampled instrument recording.</p><div class="practice-empty-actions"><button class="button" type="button" data-action="open-studio">Edit this score</button></div></aside></div>`;
+        return `${commonHead("Practice room", `${esc(project.title)} · ${esc(project.instrument)} · ${project.tempo} BPM`, `<button class="button primary" type="button" data-action="${state.playing ? "stop" : "play"}">${state.playing ? "■ Stop" : "▶ Play section"}</button>`)}<div class="practice-layout"><section class="card"><div class="card-head"><div><h2>Practice section</h2><p>Choose a passage and tap any note to hear it.</p></div><span class="note-count">${notes.length} note${notes.length === 1 ? "" : "s"}</span></div><div class="practice-progress" role="progressbar" aria-label="Practice playback progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="practice-progress"></span></div><div class="practice-controls"><label>From measure<input id="practice-start" type="number" min="1" value="${startMeasure}"></label><label>To measure<input id="practice-end" type="number" min="1" value="${endMeasure}"></label><label>Hands<select id="practice-hand"><option value="both" ${hand === "both" ? "selected" : ""}>Both hands</option><option value="R" ${hand === "R" ? "selected" : ""}>Right hand</option><option value="L" ${hand === "L" ? "selected" : ""}>Left hand</option></select></label><label>Practice speed<select id="practice-speed"><option value="0.5" ${speed === 0.5 ? "selected" : ""}>Slow · 0.5×</option><option value="0.75" ${speed === 0.75 ? "selected" : ""}>Steady · 0.75×</option><option value="1" ${speed === 1 ? "selected" : ""}>Score tempo · 1×</option></select></label><label class="practice-loop"><input id="practice-loop" type="checkbox" ${state.practiceLoop ? "checked" : ""}> Repeat this section</label></div><div class="practice-notes">${rows || `<div class="empty-notes">${project.notes.length ? "No notes in this section for the selected hand. Try Both hands or another measure range." : "Add notes in Studio to start practicing."}</div>`}</div>${pageControls}</section><aside class="card practice-tip"><h2>Make it your practice</h2><p>Start slowly with one hand, then widen the measure range and try both hands. Turn on repeat to loop the selected passage. Tap a note in the list to hear that pitch on its own.</p><p style="margin-top:10px">Playback uses a synthesized ${esc(project.playbackSound)}-style tone, not a sampled instrument recording.</p><div class="practice-empty-actions"><button class="button" type="button" data-action="open-studio">Edit this score</button></div></aside></div>`;
       }
       function renderDiscover() {
         return `${commonHead("Discover music", "Find music, preview performances, or create a score from audio or video.")}
@@ -1089,9 +1331,10 @@
         snapshot();
         const notes = sortedNotes(project);
         const last = notes.at(-1);
+        const lastEvent = [...notes, ...(project.rests || [])].sort((a, b) => a.measure - b.measure || a.beat - b.beat).at(-1);
         const bar = beatsInBar(project);
-        let measure = last ? last.measure : 1;
-        let beat = last ? last.beat + last.duration : 0;
+        let measure = lastEvent ? lastEvent.measure : 1;
+        let beat = lastEvent ? lastEvent.beat + lastEvent.duration : 0;
         if (chord && last) beat = last.beat;
         while (beat >= bar) { beat -= bar; measure++; }
         let pitch = "C4";
@@ -1100,6 +1343,7 @@
           pitch = midi == null ? "C4" : pitchFromMidi(Math.min(96, midi + (chord ? 4 : 2)));
         }
         project.notes.push({ id: uid(), pitch, measure, beat, duration: last?.duration || 1, hand: chord ? (last?.hand === "L" ? "R" : "L") : "R", finger: "", dynamic: last?.dynamic || "mf" });
+        state.notePage = Math.floor(Math.max(0, sortedNotes(project).findIndex(note => note.id === project.notes.at(-1).id)) / NOTES_PER_PAGE);
         project.measureCount = Math.max(project.measureCount, measure);
         persist();
         render();
@@ -1110,9 +1354,57 @@
         const project = current();
         if (!project) return;
         snapshot();
-        project.measureCount = Math.max(project.measureCount, ...project.notes.map(note => note.measure), 0) + 1;
+        project.measureCount = Math.max(project.measureCount, ...project.notes.map(note => note.measure), ...(project.rests || []).map(rest => rest.measure), 0) + 1;
         persist();
         render();
+      }
+      function squeezeOverflow() {
+        const project = current();
+        if (!project) return;
+        const bar = beatsInBar(project);
+        const measures = new Map();
+        for (const note of [...project.notes, ...(project.rests || [])]) {
+          const end = note.beat + note.duration;
+          measures.set(note.measure, Math.max(measures.get(note.measure) || 0, end));
+        }
+        const overflowing = [...measures].filter(([, end]) => end > bar + .001);
+        if (!overflowing.length) { showToast("Every measure already fits its time signature."); return; }
+        snapshot();
+        for (const [measure, end] of overflowing) {
+          const scale = bar / end;
+          for (const note of project.notes.filter(item => item.measure === measure)) {
+            note.beat = Number((note.beat * scale).toFixed(4));
+            note.duration = Math.max(.015625, Number((note.duration * scale).toFixed(4)));
+          }
+          for (const rest of (project.rests || []).filter(item => item.measure === measure)) {
+            rest.beat = Number((rest.beat * scale).toFixed(4));
+            rest.duration = Math.max(.015625, Number((rest.duration * scale).toFixed(4)));
+          }
+        }
+        persist(); render();
+        showToast(`Squeezed ${overflowing.length} overfull measure${overflowing.length === 1 ? "" : "s"} to fit ${project.meter}.`);
+      }
+      function addRest(duration) {
+        const project = current();
+        if (!project) return;
+        const bar = beatsInBar(project);
+        const events = [...project.notes, ...(project.rests || [])];
+        const last = events.reduce((latest, item) => !latest || item.measure > latest.measure || (item.measure === latest.measure && item.beat + item.duration > latest.beat + latest.duration) ? item : latest, null);
+        let measure = last ? last.measure : 1;
+        let beat = last ? last.beat + last.duration : 0;
+        while (beat >= bar) { beat -= bar; measure++; }
+        snapshot();
+        project.rests ||= [];
+        let remaining = duration;
+        while (remaining > .0001) {
+          const part = Math.min(remaining, bar - beat);
+          project.rests.push({ id: uid(), measure, beat, duration: part });
+          remaining -= part;
+          measure++;
+          beat = 0;
+        }
+        project.measureCount = Math.max(project.measureCount, ...project.rests.map(rest => rest.measure));
+        persist(); render();
       }
       function mutateNote(id, field, rawValue) {
         const project = current();
@@ -1204,6 +1496,8 @@
         const title = project.title;
         if (state.playing && state.currentId === id) stopPlayback(false);
         state.projects = state.projects.filter(item => item.id !== id);
+        if (!state.deletedAt) state.deletedAt = {};
+        state.deletedAt[id] = new Date().toISOString();
         if (!state.deletedIds.includes(id)) state.deletedIds.push(id);
         if (state.currentId === id) state.currentId = state.projects[0]?.id || null;
         state.undo = [];
@@ -1216,18 +1510,18 @@
       }
       function scheduleInstrumentNote(midi, when, duration, velocity, master, sound) {
         const profiles = {
-          Piano: { attack: .008, sustain: .2, decay: .45, partials: [[1, .72, "sine"], [2, .22, "sine"], [3, .08, "sine"]] },
-          Guitar: { attack: .004, sustain: .12, decay: .32, partials: [[1, .72, "triangle"], [2, .2, "sine"], [3, .07, "sine"]] },
+          Piano: { attack: .008, sustain: .72, decay: .45, partials: [[1, .72, "sine"], [2, .22, "sine"], [3, .08, "sine"]] },
+          Guitar: { attack: .004, sustain: .5, decay: .32, partials: [[1, .72, "triangle"], [2, .2, "sine"], [3, .07, "sine"]] },
           Violin: { attack: .09, sustain: .82, partials: [[1, .62, "sawtooth"], [2, .16, "sawtooth"]] },
           Flute: { attack: .035, sustain: .72, partials: [[1, .82, "sine"], [2, .12, "sine"]] },
           Synth: { attack: .012, sustain: .65, partials: [[1, .64, "square"], [2, .12, "sine"]] }
         };
         const profile = profiles[sound] || profiles.Piano;
         const noteGain = state.audio.createGain();
-        const peak = Math.max(.001, Math.min(1, velocity / 127)) * .12;
+        const peak = Math.max(.001, Math.min(1, velocity / 127)) * .55;
         const attack = Math.min(profile.attack, duration * .3);
         const decayAt = when + Math.max(attack + .001, duration * .5);
-        const releaseAt = when + Math.max(attack + .002, duration * .88);
+        const releaseAt = when + Math.max(attack + .004, duration * .88, duration * .5 + .004);
         noteGain.gain.setValueAtTime(.0001, when);
         noteGain.gain.linearRampToValueAtTime(peak, when + attack);
         if (profile.decay) {
@@ -1236,6 +1530,7 @@
         noteGain.gain.setTargetAtTime(.0001, releaseAt, sound === "Violin" ? .08 : .035);
         noteGain.connect(master);
         const sources = [];
+        let remainingPartials = profile.partials.length;
         for (const [ratio, level, type] of profile.partials) {
           const oscillator = state.audio.createOscillator();
           const partialGain = state.audio.createGain();
@@ -1244,11 +1539,77 @@
           partialGain.gain.value = level;
           oscillator.connect(partialGain);
           partialGain.connect(noteGain);
+          oscillator.onended = () => {
+            oscillator.disconnect();
+            partialGain.disconnect();
+            const activeIndex = state.sources.indexOf(oscillator);
+            if (activeIndex !== -1) state.sources.splice(activeIndex, 1);
+            if (--remainingPartials === 0) noteGain.disconnect();
+          };
           oscillator.start(when);
           oscillator.stop(when + duration + .12);
           sources.push(oscillator);
         }
         return sources;
+      }
+      function createPlaybackMaster() {
+        const master = state.audio.createGain();
+        master.gain.value = Math.max(.02, Math.min(1, Number($("#play-volume")?.value || .95)));
+        const compressor = state.audio.createDynamicsCompressor();
+        compressor.threshold.value = -8;
+        compressor.knee.value = 8;
+        compressor.ratio.value = 10;
+        compressor.attack.value = .003;
+        compressor.release.value = .15;
+        master.connect(compressor);
+        compressor.connect(state.audio.destination);
+        return master;
+      }
+      function schedulePlaybackEvent(event, playback) {
+        const { note } = event;
+        const midi = noteMidi(note.pitch);
+        if (midi == null) return;
+        const duration = Math.max(.035, note.duration * playback.secondsPerBeat * .92);
+        const when = Math.max(event.when, state.audio.currentTime + .01);
+        const velocity = VELOCITIES[note.dynamic] || 80;
+        const upper = Math.min(127, midi + 2);
+        const lower = Math.max(0, midi - 2);
+        let sequence = null;
+        if (note.ornament === "acciaccatura") sequence = [[upper, .08], [midi, .92]];
+        else if (note.ornament === "appoggiatura") sequence = [[upper, .5], [midi, .5]];
+        else if (note.ornament === "mordent") sequence = [[midi, .34], [upper, .33], [midi, .33]];
+        else if (note.ornament === "turn") sequence = [[upper, .25], [midi, .25], [lower, .25], [midi, .25]];
+        else if (note.ornament === "trill") sequence = Array.from({ length: 8 }, (_, i) => [i % 2 ? midi : upper, .125]);
+        if (!sequence) sequence = [[midi, 1]];
+        let offset = 0;
+        for (const [pitch, part] of sequence) {
+          const partDuration = Math.max(.025, duration * part);
+          state.sources.push(...scheduleInstrumentNote(pitch, when + duration * offset, partDuration, velocity, playback.master, playback.sound));
+          offset += part;
+        }
+      }
+      function schedulePlaybackAhead() {
+        const playback = state.playback;
+        if (!state.playing || !playback || !state.audio || state.audio.state !== "running") return;
+        const horizon = state.audio.currentTime + .6;
+        let scheduled = 0;
+        try {
+          while (playback.index < playback.events.length && playback.events[playback.index].when <= horizon && scheduled < 256) {
+            schedulePlaybackEvent(playback.events[playback.index++], playback);
+            scheduled++;
+          }
+        } catch (error) {
+          stopPlayback(false);
+          showToast(`Audio playback stopped: ${error.message}`);
+        }
+      }
+      function updatePlaybackControls() {
+        for (const button of $$('[data-action="play"], [data-action="stop"]')) {
+          button.dataset.action = state.playing ? "stop" : "play";
+          button.textContent = state.playing ? "■ Stop" : button.classList.contains("play-button") ? "▶ Play" : "▶ Play section";
+        }
+        const status = $("#play-status");
+        if (status) status.textContent = state.playing ? "Playing score…" : `${current()?.tempo || 0} BPM · synthesized locally`;
       }
       async function previewPracticeNote(id) {
         const project = current();
@@ -1256,12 +1617,11 @@
         const midi = note ? noteMidi(note.pitch) : null;
         if (!project || midi === null) return;
         try {
-          if (!state.audio) state.audio = new (window.AudioContext || window.webkitAudioContext)();
+          if (!state.audio || state.audio.state === "closed") state.audio = new (window.AudioContext || window.webkitAudioContext)();
           await state.audio.resume();
+          if (state.audio.state !== "running") throw new Error("Audio output is unavailable. Check the system output device and try again.");
           if (state.playing) stopPlayback();
-          const master = state.audio.createGain();
-          master.gain.value = Math.max(.02, Math.min(1, Number($("#play-volume")?.value || .45)));
-          master.connect(state.audio.destination);
+          const master = createPlaybackMaster();
           const sound = PLAYBACK_SOUNDS.includes(project.playbackSound) ? project.playbackSound : "Piano";
           state.sources.push(...scheduleInstrumentNote(midi, state.audio.currentTime + .02, .45, VELOCITIES[note.dynamic] || 80, master, sound));
         } catch (error) {
@@ -1272,8 +1632,9 @@
         const project = current();
         if (!project?.notes.length) { showToast("Add or import notes before playing."); return; }
         try {
-          if (!state.audio) state.audio = new (window.AudioContext || window.webkitAudioContext)();
+          if (!state.audio || state.audio.state === "closed") state.audio = new (window.AudioContext || window.webkitAudioContext)();
           await state.audio.resume();
+          if (state.audio.state !== "running") throw new Error("Audio output is unavailable. Check the system output device and try again.");
           stopPlayback(false);
           const isPractice = state.view === "practice";
           const maxMeasure = Math.max(project.measureCount, ...project.notes.map(note => note.measure), 1);
@@ -1295,30 +1656,27 @@
           const maxNoteBeat = Math.max(...selectedNotes.map(note => (note.measure - 1) * barBeats + note.beat + note.duration));
           state.playbackEndBeat = isPractice ? endMeasure * barBeats : Math.max(maxMeasure * barBeats, maxNoteBeat);
           state.playLength = (state.playbackEndBeat - state.playbackStartBeat) * secondsPerBeat;
-          const master = state.audio.createGain();
-          master.gain.value = Math.max(.02, Math.min(1, Number($("#play-volume")?.value || .45)));
-          master.connect(state.audio.destination);
+          const master = createPlaybackMaster();
           state.sources = [];
           const sound = PLAYBACK_SOUNDS.includes(project.playbackSound) ? project.playbackSound : "Piano";
-          for (const note of selectedNotes) {
-            const midi = noteMidi(note.pitch);
-            if (midi == null) continue;
-            const absoluteBeat = (note.measure - 1) * barBeats + note.beat;
-            const when = startAt + (absoluteBeat - state.playbackStartBeat) * secondsPerBeat;
-            const duration = Math.max(.045, note.duration * secondsPerBeat * .92);
-            state.sources.push(...scheduleInstrumentNote(midi, when, duration, VELOCITIES[note.dynamic] || 80, master, sound));
-          }
+          const events = selectedNotes.map(note => ({
+            note,
+            when: startAt + (((note.measure - 1) * barBeats + note.beat) - state.playbackStartBeat) * secondsPerBeat
+          })).sort((a, b) => a.when - b.when);
+          state.playback = { events, index: 0, secondsPerBeat, master, sound };
           state.playing = true;
-          render();
+          schedulePlaybackAhead();
+          state.playbackScheduleTimer = setInterval(schedulePlaybackAhead, 80);
+          updatePlaybackControls();
           state.playTimer = setInterval(highlightPlayback, 80);
           state.stopTimer = setTimeout(() => {
             if (state.view === "practice" && state.practiceLoop) playPlayback(true);
             else stopPlayback();
           }, Math.ceil((state.playLength + .3) * 1000));
         } catch (error) {
-          state.playing = false;
+          stopPlayback(false);
           showToast(`Audio playback failed: ${error.message}`);
-          render();
+          updatePlaybackControls();
         }
       }
       function highlightPlayback() {
@@ -1350,18 +1708,22 @@
           progress.parentElement.setAttribute("aria-valuenow", String(Math.round(percent)));
         }
       }
-      function stopPlayback(renderAfter = true) {
+      function stopPlayback(renderAfter = false) {
         if (state.playTimer) clearInterval(state.playTimer);
         if (state.stopTimer) clearTimeout(state.stopTimer);
+        if (state.playbackScheduleTimer) clearInterval(state.playbackScheduleTimer);
         state.playTimer = null;
         state.stopTimer = null;
-        for (const source of state.sources) {
+        state.playbackScheduleTimer = null;
+        for (const source of [...state.sources]) {
           try { source.stop(); } catch (_) { /* A scheduled oscillator may already have ended. */ }
         }
         state.sources = [];
         state.playing = false;
+        state.playback = null;
         $$(".measure.playing, .practice-note.active").forEach(element => element.classList.remove("playing", "active"));
         if (renderAfter && $("#view-root")) render();
+        else updatePlaybackControls();
       }
 
       document.addEventListener("click", event => {
@@ -1402,14 +1764,23 @@
           }
           else if (name === "toggle-note-names") { state.noteNamesVisible = !state.noteNamesVisible; persist(); render(); }
           else if (name === "run-analysis") runAnalysis();
+          else if (name === "cancel-analysis") cancelAnalysisJob();
           else if (name === "close-dialog") closeDialogs();
           else if (name === "cancel-delete") { state.pendingDeleteId = null; closeDialogs(); }
           else if (name === "confirm-delete") confirmDeleteProject();
           else if (name === "export-menu") { $("#export-error").textContent = ""; openDialog("export-dialog"); }
-          else if (name === "export-midi" || name === "export-musicxml" || name === "export-json" || name === "print") downloadAction(name);
+          else if (name === "export-midi" || name === "export-score-sheet" || name === "export-musicxml" || name === "export-json" || name === "print") downloadAction(name);
           else if (name === "add-note") addNote(false);
           else if (name === "add-chord") addNote(true);
           else if (name === "add-measure") addMeasure();
+          else if (name === "squeeze-overflow") squeezeOverflow();
+          else if (name === "add-rest") addRest(action.dataset.multibars ? beatsInBar(current()) * Number(action.dataset.multibars) : Number(action.dataset.duration));
+          else if (name === "delete-rest") { const project = current(); snapshot(); project.rests = (project.rests || []).filter(rest => rest.id !== action.dataset.restId); persist(); render(); }
+          else if (name === "note-page") {
+            const pageCount = Math.max(1, Math.ceil((current()?.notes.length || 0) / NOTES_PER_PAGE));
+            state.notePage = Math.min(pageCount - 1, Math.max(0, state.notePage + (action.dataset.direction === "next" ? 1 : -1)));
+            render();
+          }
           else if (name === "delete-note") {
             const project = current();
             snapshot();
@@ -1476,9 +1847,9 @@
         if (input.id === "import-file") { importFile(input.files?.[0]); input.value = ""; return; }
         if (input.id === "analysis-kind") {
           $("#analysis-file").value = "";
-          $("#analysis-file").accept = input.value === "score" ? "image/*,.pdf" : input.value === "video" ? "video/*,.mp4,.mov,.m4v,.mkv,.webm,.avi" : "audio/*,.wav,.mp3,.m4a,.flac,.ogg,.aiff,.aif";
-          $("#analysis-file-label").textContent = input.value === "score" ? "Choose score image or PDF" : input.value === "video" ? "Choose video file" : "Choose audio file";
-          document.querySelector('[data-action="run-analysis"]').textContent = input.value === "score" ? "Recognize score" : "Transcribe performance";
+          $("#analysis-file").accept = input.value === "score" ? "image/*,.pdf,.xml,.musicxml" : input.value === "video" ? "video/*,.mp4,.mov,.m4v,.mkv,.webm,.avi" : "audio/*,.wav,.mp3,.m4a,.flac,.ogg,.aiff,.aif";
+          $("#analysis-file-label").textContent = input.value === "score" ? "Choose score image, PDF, or MusicXML" : input.value === "video" ? "Choose video file" : "Choose audio file";
+          document.querySelector('[data-action="run-analysis"]').textContent = input.value === "score" ? "Analyze score" : "Transcribe performance";
           $("#analysis-error").textContent = "";
           return;
         }

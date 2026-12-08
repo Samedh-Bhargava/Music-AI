@@ -4,6 +4,8 @@ const path = require('path');
 const { spawn } = require('child_process');
 const net = require('net');
 
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
 function findFreePort() {
   return new Promise((resolve) => {
     const server = net.createServer();
@@ -129,6 +131,7 @@ async function createWindow() {
     : path.join(process.resourcesPath, 'landing.html');
 
   await mainWindow.loadFile(landingPath);
+  mainWindow.webContents.setAudioMuted(false);
   mainWindow.show();
 
   mainWindow.on('closed', () => {

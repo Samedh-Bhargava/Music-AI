@@ -54,7 +54,8 @@ def create_python_bundle():
         python_exe = venv_dir / 'bin' / 'python'
         pip_exe = venv_dir / 'bin' / 'pip'
 
-    # Install core dependencies with minimal versions
+    # Install core dependencies with minimal versions (kept in sync with
+    # server/requirements.txt).
     core_deps = [
         'fastapi==0.115.12',
         'uvicorn[standard]==0.34.0',
@@ -63,7 +64,9 @@ def create_python_bundle():
         'defusedxml==0.7.1',
         'numpy==1.26.4',
         'basic-pitch==0.4.0',
-        'yt-dlp>=2025.1.0',
+        'Pillow==13.0.0',
+        'pypdf==7.3.1',
+        'yt-dlp==2026.12.6',
     ]
 
     print("Installing core dependencies...")

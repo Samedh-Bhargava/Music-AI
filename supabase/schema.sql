@@ -1,11 +1,31 @@
+-- Sonora cloud library.
+--
+-- Conflict rules (implemented in static/app.js `mergeCloudLibrary`):
+--   * Each project carries its own `updatedAt` timestamp. When the same
+--     project exists on two devices, the copy with the later `updatedAt` wins.
+--   * Deletions are recorded as timestamped tombstones in `deleted_at`
+--     ({ "<project-id>": "<iso-timestamp>" }). A tombstone suppresses a
+--     project only when the tombstone is newer than the project's
+--     `updatedAt`, so re-creating a deleted score (new id, or an edit that
+--     post-dates the deletion) is never silently swallowed.
+--   * `deleted_ids` is kept for backward compatibility with older clients;
+--     new clients write `deleted_at` and read both.
+--
+-- One row per user. Row-level security below restricts every operation to
+-- the row owner; see server/test_phase1.py for the automated checks.
 create table if not exists public.sonora_libraries (
     user_id uuid primary key references auth.users (id) on delete cascade,
     projects jsonb not null default '[]'::jsonb check (jsonb_typeof(projects) = 'array'),
     deleted_ids jsonb not null default '[]'::jsonb check (jsonb_typeof(deleted_ids) = 'array'),
+    deleted_at jsonb not null default '{}'::jsonb check (jsonb_typeof(deleted_at) = 'object'),
     current_id text,
     note_names_visible boolean not null default false,
     updated_at timestamptz not null default now()
 );
+
+-- Upgrade path for libraries created before timestamped tombstones existed.
+alter table public.sonora_libraries
+    add column if not exists deleted_at jsonb not null default '{}'::jsonb;
 
 alter table public.sonora_libraries enable row level security;
 

@@ -105,6 +105,13 @@
           <label>Instrument<select id="analysis-instrument"><option>Piano</option><option>Guitar</option><option>Violin</option><option>Flute</option><option>Other</option></select></label>
         </div>
         <button class="button primary" type="button" data-action="run-analysis">Analyze score</button>
+        <div class="analysis-progress" id="analysis-progress" hidden>
+          <div class="job-progress-track" role="progressbar" aria-label="Analysis progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <span id="analysis-progress-bar"></span>
+          </div>
+          <p id="analysis-progress-text" role="status">Waiting to start…</p>
+          <button class="button" type="button" data-action="cancel-analysis" id="analysis-cancel" hidden>Cancel</button>
+        </div>
         <div class="error-text" id="analysis-error" role="status"></div>
       </section>
     </div>
