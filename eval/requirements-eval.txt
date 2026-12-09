@@ -1,0 +1,9 @@
+# Evaluation-only dependencies (not needed to run the app).
+# Optional cross-check against the reference implementation:
+mir_eval==0.8.2
+# MIDI ground-truth reading:
+mido==1.3.3
+# The harness metrics themselves are pure Python (eval/metrics.py).
+# Audio transcription uses the app's own stack (server/requirements.txt);
+# run evals with the desktop venv (Python 3.11 + Basic Pitch + TensorFlow)
+# or inside the Docker image.

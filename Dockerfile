@@ -12,6 +12,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl ffmpeg libsndfile1 tesseract-ocr tesseract-ocr-eng \
+        # Audiveris runs on the JVM; --no-install-recommends would otherwise skip
+        # the JRE it needs, silently breaking score recognition in the container.
+        && apt-get install -y --no-install-recommends default-jre-headless \
     && curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 \
        https://github.com/Audiveris/audiveris/releases/download/5.7.0/Audiveris-5.7.0-ubuntu22.04-x86_64.deb \
        --output /tmp/audiveris.deb \

@@ -8,6 +8,7 @@ with its licence **before** it is merged.
 |---|---|---|---|
 | Spotify Basic Pitch | 0.4.0 (`basic-pitch==0.4.0`) | Apache-2.0 | Audio-to-MIDI transcription |
 | Audiveris | 5.7.0 | AGPL-3.0-or-later | Score-image/PDF optical music recognition |
+| Bravura music font | current (eval/fonts/Bravura.otf) | SIL Open Font License 1.1 | Drawing SMuFL music symbols for the evaluation pages |
 | FFmpeg / ffprobe | distribution package | LGPL/GPL components depending on build | Audio extraction from video |
 | yt-dlp | 2026.12.6 | Unlicense | Optional authorized YouTube download/transcription (off by default) |
 | FastAPI / Uvicorn / Starlette | 0.115.12 / 0.34.0 | MIT / BSD-3-Clause | Web server |

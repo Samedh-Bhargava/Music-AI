@@ -10,3 +10,10 @@ __pycache__/
 desktop/node_modules/
 desktop/python/dist/
 desktop/dist/
+
+# Evaluation harness: synthetic cases are ours (track them despite the
+# global *.musicxml ignore above); private recordings/scores never enter git.
+!eval/cases/*.musicxml
+eval/private/
+eval/reports/*
+!eval/reports/baseline-2026-12-08/
