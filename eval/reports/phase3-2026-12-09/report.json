@@ -1,0 +1,460 @@
+{
+  "suite": "starter",
+  "generatedAt": "2026-12-10T14:33:23Z",
+  "cases": [
+    {
+      "name": "triplets",
+      "kind": "audio",
+      "categories": [
+        "tuplets",
+        "rhythm"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 29.67,
+      "referenceNotes": 7,
+      "predictedNotes": 7,
+      "onset": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "offset": {
+        "tp": 6,
+        "fp": 1,
+        "fn": 1,
+        "precision": 0.8571,
+        "recall": 0.8571,
+        "f1": 0.8571
+      },
+      "rhythm": {
+        "exact_measures": 0,
+        "total_measures": 1,
+        "score": 0.0
+      },
+      "tuplet": {
+        "recall": 0.5,
+        "precision": 1.0,
+        "reference": 6,
+        "predicted": 3
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "keyMatch": true,
+      "meterMatch": true,
+      "mir_eval": {
+        "onset_precision": 1.0,
+        "onset_recall": 1.0,
+        "onset_f1": 1.0,
+        "offset_precision": 0.8571,
+        "offset_recall": 0.8571,
+        "offset_f1": 0.8571
+      }
+    },
+    {
+      "name": "fast-scale",
+      "kind": "audio",
+      "categories": [
+        "fast-notes",
+        "rhythm"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 0.07,
+      "referenceNotes": 16,
+      "predictedNotes": 17,
+      "onset": {
+        "tp": 16,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.9412,
+        "recall": 1.0,
+        "f1": 0.9697
+      },
+      "offset": {
+        "tp": 16,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.9412,
+        "recall": 1.0,
+        "f1": 0.9697
+      },
+      "rhythm": {
+        "exact_measures": 1,
+        "total_measures": 1,
+        "score": 1.0
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "keyMatch": true,
+      "meterMatch": true,
+      "mir_eval": {
+        "onset_precision": 0.9412,
+        "onset_recall": 1.0,
+        "onset_f1": 0.9697,
+        "offset_precision": 0.9412,
+        "offset_recall": 1.0,
+        "offset_f1": 0.9697
+      }
+    },
+    {
+      "name": "six-eight",
+      "kind": "audio",
+      "categories": [
+        "meter",
+        "rhythm"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 0.07,
+      "referenceNotes": 6,
+      "predictedNotes": 6,
+      "onset": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "offset": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "rhythm": {
+        "exact_measures": 1,
+        "total_measures": 1,
+        "score": 1.0
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "keyMatch": false,
+      "meterMatch": true,
+      "mir_eval": {
+        "onset_precision": 1.0,
+        "onset_recall": 1.0,
+        "onset_f1": 1.0,
+        "offset_precision": 1.0,
+        "offset_recall": 1.0,
+        "offset_f1": 1.0
+      }
+    },
+    {
+      "name": "pedaled-chords",
+      "kind": "audio",
+      "categories": [
+        "polyphony",
+        "pedal"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 0.24,
+      "referenceNotes": 12,
+      "predictedNotes": 19,
+      "onset": {
+        "tp": 12,
+        "fp": 7,
+        "fn": 0,
+        "precision": 0.6316,
+        "recall": 1.0,
+        "f1": 0.7742
+      },
+      "offset": {
+        "tp": 12,
+        "fp": 7,
+        "fn": 0,
+        "precision": 0.6316,
+        "recall": 1.0,
+        "f1": 0.7742
+      },
+      "rhythm": {
+        "exact_measures": 0,
+        "total_measures": 1,
+        "score": 0.0
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 1
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "keyMatch": false,
+      "meterMatch": true,
+      "mir_eval": {
+        "onset_precision": 0.6316,
+        "onset_recall": 1.0,
+        "onset_f1": 0.7742,
+        "offset_precision": 0.6316,
+        "offset_recall": 1.0,
+        "offset_f1": 0.7742
+      }
+    },
+    {
+      "name": "key-change",
+      "kind": "musicxml",
+      "categories": [
+        "key",
+        "accidentals"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 0.004,
+      "referenceNotes": 6,
+      "predictedNotes": 6,
+      "scoreMatch": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "rhythm": {
+        "exact_measures": 2,
+        "total_measures": 2,
+        "score": 1.0
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "staffPreservation": 1.0,
+      "voicePreservation": 1.0,
+      "keyMatch": true,
+      "meterMatch": true,
+      "partsPreservation": 1.0
+    },
+    {
+      "name": "ornaments",
+      "kind": "musicxml",
+      "categories": [
+        "ornaments"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 0.003,
+      "referenceNotes": 5,
+      "predictedNotes": 5,
+      "scoreMatch": {
+        "tp": 5,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "rhythm": {
+        "exact_measures": 1,
+        "total_measures": 1,
+        "score": 1.0
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 4,
+        "predicted": 4
+      },
+      "staffPreservation": 1.0,
+      "voicePreservation": 1.0,
+      "keyMatch": true,
+      "meterMatch": true,
+      "partsPreservation": 1.0
+    },
+    {
+      "name": "two-voice",
+      "kind": "musicxml",
+      "categories": [
+        "polyphony",
+        "voices"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 0.001,
+      "referenceNotes": 5,
+      "predictedNotes": 5,
+      "scoreMatch": {
+        "tp": 5,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "rhythm": {
+        "exact_measures": 1,
+        "total_measures": 1,
+        "score": 1.0
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "staffPreservation": 1.0,
+      "voicePreservation": 1.0,
+      "keyMatch": true,
+      "meterMatch": true,
+      "partsPreservation": 1.0
+    },
+    {
+      "name": "waltz-three-quarter",
+      "kind": "audio",
+      "categories": [
+        "meter",
+        "rhythm"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 0.13,
+      "referenceNotes": 3,
+      "predictedNotes": 4,
+      "onset": {
+        "tp": 3,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.75,
+        "recall": 1.0,
+        "f1": 0.8571
+      },
+      "offset": {
+        "tp": 3,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.75,
+        "recall": 1.0,
+        "f1": 0.8571
+      },
+      "rhythm": {
+        "exact_measures": 1,
+        "total_measures": 1,
+        "score": 1.0
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "keyMatch": true,
+      "meterMatch": true,
+      "mir_eval": {
+        "onset_precision": 0.75,
+        "onset_recall": 1.0,
+        "onset_f1": 0.8571,
+        "offset_precision": 0.75,
+        "offset_recall": 1.0,
+        "offset_f1": 0.8571
+      }
+    },
+    {
+      "name": "waltz-photo",
+      "kind": "score",
+      "categories": [
+        "omr",
+        "meter"
+      ],
+      "status": "unavailable",
+      "detail": "Audiveris is not installed or AUDIVERIS_BIN is not configured. Install the official Audiveris CLI or use the provided Docker image."
+    },
+    {
+      "name": "pedaled-chords-photo",
+      "kind": "score",
+      "categories": [
+        "omr"
+      ],
+      "status": "unavailable",
+      "detail": "Audiveris is not installed or AUDIVERIS_BIN is not configured. Install the official Audiveris CLI or use the provided Docker image."
+    },
+    {
+      "name": "key-change-photo",
+      "kind": "score",
+      "categories": [
+        "omr"
+      ],
+      "status": "unavailable",
+      "detail": "Audiveris is not installed or AUDIVERIS_BIN is not configured. Install the official Audiveris CLI or use the provided Docker image."
+    }
+  ],
+  "aggregate": {
+    "totalCases": 11,
+    "okCases": 8,
+    "unavailableCases": 3,
+    "errorCases": 0,
+    "meanAudioKeyMatch": 0.6,
+    "meanOnsetF1": 0.9202,
+    "meanOffsetF1": 0.8916,
+    "meanScoreF1": 1.0,
+    "meanRhythmScore": 0.75,
+    "meanTupletRecall": 0.9375,
+    "meanOrnamentRecall": 1.0,
+    "meanStaffPreservation": 1.0,
+    "byKind": {
+      "audio": {
+        "cases": 5,
+        "meanOnsetF1": 0.9202,
+        "meanScoreF1": null
+      },
+      "musicxml": {
+        "cases": 3,
+        "meanOnsetF1": null,
+        "meanScoreF1": 1.0
+      }
+    }
+  }
+}

@@ -32,6 +32,10 @@ from fastapi.staticfiles import StaticFiles
 try:
     from .config import Settings, get_settings, reset_settings_cache
     from .jobs import JobHandle, QueueFullError, get_job_queue, reset_job_queue
+    from .music_fidelity import estimate_key, estimate_meter, estimate_tempo, quantize_note, spell_midi_pitch
+    from .hand_assignment import apply_hand_assignments, assign_hands
+    from .fingering import apply_fingering, recommend_fingering
+    from .score_preprocessing import preprocess_score_image
     from .media import (
         MediaValidationError,
         check_content_signature,
@@ -46,6 +50,10 @@ except ImportError:  # Running as a script (desktop bundle or `python server/mai
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     from server.config import Settings, get_settings, reset_settings_cache
     from server.jobs import JobHandle, QueueFullError, get_job_queue, reset_job_queue
+    from server.music_fidelity import estimate_key, estimate_meter, estimate_tempo, quantize_note, spell_midi_pitch
+    from server.hand_assignment import apply_hand_assignments, assign_hands
+    from server.fingering import apply_fingering, recommend_fingering
+    from server.score_preprocessing import preprocess_score_image
     from server.media import (
         MediaValidationError,
         check_content_signature,
@@ -143,7 +151,10 @@ def _midi_pitch(step: str, alter: float, octave: str) -> tuple[str, int] | None:
     midi = (int(octave) + 1) * 12 + base + accidental
     if midi < 0 or midi > 127:
         return None
-    pitch = f"{PITCH_NAMES[midi % 12]}{midi // 12 - 1}"
+    if accidental in (-1, 0, 1):
+        pitch = f"{step}{'#' if accidental == 1 else 'b' if accidental == -1 else ''}{octave}"
+    else:
+        pitch = f"{PITCH_NAMES[midi % 12]}{midi // 12 - 1}"
     return pitch, midi
 
 
@@ -211,7 +222,17 @@ def parse_musicxml(data: bytes, fallback_title: str) -> dict[str, Any]:
     tempo = 96
     dynamic = "mf"
     notes: list[dict[str, Any]] = []
+    tempos: list[dict[str, Any]] = []
+    meters: list[dict[str, Any]] = []
+    keys: list[dict[str, Any]] = []
     highest_exported_measure = 0
+    part_metadata = []
+    if part_list is not None:
+        for score_part in list(part_list):
+            part_metadata.append({
+                "id": score_part.attrib.get("id", ""),
+                "name": _text(score_part, "part-name"),
+            })
     # A score-partwise file can contain many instrument parts. Reading only the
     # first part silently discarded every other instrument in ensemble scores.
     for part_index, part in enumerate(parts):
@@ -232,16 +253,23 @@ def parse_musicxml(data: bytes, fallback_title: str) -> dict[str, Any]:
                     fifths = int(_float(_text(key_node, "fifths"), 0))
                     mode = _text(key_node, "mode", "major").lower()
                     key = KEY_NAMES.get((fifths, mode), key)
+                    keys.append({"measure": measure_number, "beat": round(cursor, 4), "key": key})
                 time_node = _child(item, "time")
                 if time_node is not None and part_index == 0:
                     numerator = max(1, int(_float(_text(time_node, "beats"), numerator)))
                     denominator = max(1, int(_float(_text(time_node, "beat-type"), denominator)))
+                    meters.append({
+                        "measure": measure_number,
+                        "beat": round(cursor, 4),
+                        "meter": f"{numerator}/{denominator}",
+                    })
             elif kind == "direction":
                 per_minute = _child(item, "per-minute")
                 if per_minute is not None and part_index == 0:
                     parsed_tempo = int(_float(per_minute.text or "", tempo))
                     if parsed_tempo >= 1:
                         tempo = parsed_tempo
+                        tempos.append({"measure": measure_number, "beat": round(cursor, 4), "tempo": tempo})
                 dynamics = next((node for node in item.iter() if _local_name(node.tag) == "dynamics"), None)
                 if dynamics is not None and part_index == 0:
                     marking = next((_local_name(node.tag) for node in list(dynamics)), "")
@@ -251,6 +279,14 @@ def parse_musicxml(data: bytes, fallback_title: str) -> dict[str, Any]:
                 parsed_tempo = int(_float(item.attrib.get("tempo", ""), tempo))
                 if parsed_tempo >= 1 and part_index == 0:
                     tempo = parsed_tempo
+                    tempos.append({"measure": measure_number, "beat": round(cursor, 4), "tempo": tempo})
+                velocity = item.attrib.get("dynamics")
+                if velocity is not None and part_index == 0:
+                    try:
+                        dynamic_level = max(0, min(127, int(float(velocity))))
+                        dynamic = next((name for threshold, name in VELOCITY_DYNAMICS if dynamic_level < threshold), "ff")
+                    except ValueError:
+                        pass
             elif kind in {"backup", "forward"}:
                 amount = _float(_text(item, "duration")) / part_divisions
                 cursor = max(0.0, cursor + (-amount if kind == "backup" else amount))
@@ -281,8 +317,46 @@ def parse_musicxml(data: bytes, fallback_title: str) -> dict[str, Any]:
                     continue
                 pitch, _ = parsed_pitch
                 staff = "L" if _text(item, "staff") == "2" else "R"
+                staff_number = _text(item, "staff", "1") or "1"
+                voice = _text(item, "voice", "1") or "1"
                 finger_node = next((node for node in item.iter() if _local_name(node.tag) == "fingering"), None)
                 finger = finger_node.text.strip() if finger_node is not None and finger_node.text else ""
+                articulations = sorted(
+                    node.tag.rsplit("}", 1)[-1]
+                    for node in item.iter()
+                    if _local_name(node.tag) in {
+                        "staccato", "accent", "tenuto", "marcato", "strong-accent",
+                        "detached-legato", "staccatissimo", "spiccato", "scoop", "plop",
+                    }
+                )
+                fermata = any(_local_name(node.tag) == "fermata" for node in item.iter())
+                pedal_mark = next(
+                    (node.attrib.get("type", "sustain") for node in item.iter() if _local_name(node.tag) == "pedal"),
+                    None,
+                )
+                time_modification = _child(item, "time-modification")
+                tuplet = None
+                if time_modification is not None:
+                    actual = _text(time_modification, "actual-notes")
+                    normal = _text(time_modification, "normal-notes")
+                    if actual and normal:
+                        tuplet = f"{actual}:{normal}"
+                ornament_names = {
+                    "trill-mark": "trill", "mordent": "mordent", "inverted-mordent": "inverted-mordent",
+                    "turn": "turn", "inverted-turn": "inverted-turn", "tremolo": "tremolo",
+                }
+                ornament = next(
+                    (ornament_names[_local_name(node.tag)] for node in item.iter() if _local_name(node.tag) in ornament_names),
+                    None,
+                )
+                grace_node = _child(item, "grace")
+                if grace_node is not None and ornament is None:
+                    ornament = "acciaccatura" if grace_node.attrib.get("slash") == "yes" else "appoggiatura"
+                ties = [
+                    node.attrib.get("type", "")
+                    for node in item.iter()
+                    if _local_name(node.tag) in {"tie", "tied"} and node.attrib.get("type")
+                ]
                 note: dict[str, Any] = {
                     "pitch": pitch,
                     "measure": measure_number,
@@ -294,6 +368,18 @@ def parse_musicxml(data: bytes, fallback_title: str) -> dict[str, Any]:
                     "hand": staff,
                     "finger": finger[:2],
                     "dynamic": dynamic,
+                    "part": part.attrib.get("id") or f"P{part_index + 1}",
+                    "voice": voice,
+                    "staffNumber": staff_number,
+                    "tuplet": tuplet,
+                    "ornament": ornament,
+                    "grace": grace_node is not None,
+                    "tie": bool(ties),
+                    "ties": list(dict.fromkeys(ties)),
+                    "articulations": list(dict.fromkeys(articulations)),
+                    "fermata": fermata,
+                    "pedal": pedal_mark,
+                    "velocity": None,
                 }
                 notes.append(note)
                 if not is_chord_note:
@@ -301,15 +387,28 @@ def parse_musicxml(data: bytes, fallback_title: str) -> dict[str, Any]:
                     cursor += duration
     if not notes:
         raise ValueError("The score engine found no readable pitched notes.")
+
+    hand_result = assign_hands(notes)
+    hand_notes = apply_hand_assignments(notes, hand_result)
+    for hand_assignment, note in zip(hand_result["assignments"], hand_notes):
+        if hand_assignment.get("hand"):
+            note["hand"] = hand_assignment["hand"]
+    fingering_result = recommend_fingering(hand_notes, respect_existing=True)
+    final_notes = apply_fingering(hand_notes, fingering_result)
     return {
+        "schemaVersion": 2,
         "title": title[:100] or "Recognized score",
         "composer": composer[:100],
         "instrument": instrument,
         "tempo": tempo,
         "meter": f"{numerator}/{denominator}",
         "key": key,
+        "keys": keys,
+        "meters": meters,
+        "tempos": tempos,
+        "parts": part_metadata,
         "measureCount": max(highest_exported_measure, max(measure["measure"] for measure in notes)),
-        "notes": notes,
+        "notes": final_notes,
     }
 
 
@@ -336,9 +435,13 @@ def recognize_score(source: Path, fallback_title: str, settings: Settings | None
     try:
         output = workdir / "output"
         output.mkdir(parents=True, exist_ok=True)
+        recognition_source = source
+        review_flags: list[str] = []
+        if source.suffix.lower() != ".pdf":
+            recognition_source, review_flags = preprocess_score_image(source, workdir)
         try:
             result = run_guarded(
-                [command, "-batch", "-transcribe", "-export", "-output", str(output), str(source)],
+                [command, "-batch", "-transcribe", "-export", "-output", str(output), str(recognition_source)],
                 timeout=settings.audiveris_timeout_seconds,
                 cwd=workdir,
                 output_limit_bytes=settings.subprocess_output_limit_bytes,
@@ -405,7 +508,10 @@ def recognize_score(source: Path, fallback_title: str, settings: Settings | None
                     rejection += f"\nRecognition details:\n{detail}"
                 raise ValueError(rejection)
             raise RuntimeError(message)
-        return parse_musicxml(candidates[0].read_bytes(), fallback_title)
+        score = parse_musicxml(candidates[0].read_bytes(), fallback_title)
+        if review_flags:
+            score["reviewFlags"] = review_flags
+        return score
     finally:
         if temporary is not None:
             temporary.cleanup()
@@ -484,6 +590,74 @@ def extract_video_audio(source: Path, settings: Settings | None = None, workdir:
     return audio_path
 
 
+def _infer_articulations_from_audio(notes: list[dict[str, Any]], tempo: int) -> list[dict[str, Any]]:
+    """
+    Heuristic articulation inference for audio/video transcriptions.
+
+    Since Basic Pitch doesn't output articulation markings, we infer them
+    from acoustic properties:
+    - Short written duration relative to tempo → staccato
+    - High velocity → accent
+    - Overlapping sustain / long decay → pedal (sustain)
+    - Very long held notes with fermata-like decay → fermata (rare)
+    """
+    if not notes:
+        return notes
+
+    # Beat duration in seconds at the detected tempo.
+    beat_sec = 60.0 / max(1, tempo)
+    # Quarter-note duration in seconds.
+    quarter_sec = beat_sec
+    # Staccato threshold: notes significantly shorter than a quaver (1/8).
+    staccato_threshold = quarter_sec * 0.5  # shorter than an eighth note
+    # Accent threshold: velocity > 100 (~f/ff).
+    accent_threshold = 100
+    # Pedal/sustain: notes whose audio end extends well past the next onset.
+    # We approximate by checking IOI (inter-onset interval) vs. duration.
+    pedal_gap = quarter_sec * 0.2
+
+    # First pass: mark staccato and accent based on per-note properties.
+    for note in notes:
+        # Staccato: written duration is short (staccato eighth ≈ 0.5 beats,
+        # but quantizer may give 0.25–0.5). Use absolute seconds.
+        dur_sec = note["duration"] * beat_sec  # duration is in quarter-note beats
+        if dur_sec <= staccato_threshold and note["duration"] < 0.75:
+            note.setdefault("articulations", []).append("staccato")
+        # Accent from velocity.
+        if note.get("velocity", 0) >= accent_threshold:
+            note.setdefault("articulations", []).append("accent")
+
+    # Second pass: detect pedal-like sustain by looking at gaps between
+    # consecutive notes on the same voice/hand.
+    # Sort by measure, beat, voice for stable ordering.
+    notes.sort(key=lambda n: (n.get("measure", 1), n.get("beat", 0), n.get("voice", "1")))
+    for i in range(len(notes) - 1):
+        a = notes[i]
+        b = notes[i + 1]
+        # Only consider notes that are close in time and on same hand/voice.
+        if a.get("voice") != b.get("voice") or a.get("hand") != b.get("hand"):
+            continue
+        a_end_beat = a["beat"] + a["duration"]
+        b_start_beat = b["beat"]
+        gap_beats = b_start_beat - a_end_beat
+        gap_sec = gap_beats * beat_sec
+        # If the gap is very small but the notes overlap in audio sustain
+        # (typical of pedal), mark pedal on the first note.
+        if 0 <= gap_sec <= pedal_gap and a["duration"] >= 0.5:
+            a["pedal"] = a.get("pedal") or "sustain"
+
+    # Third pass: fermata heuristic — very long note at phrase end
+    # (last note or followed by a long rest). Skip for now; requires
+    # phrase boundary detection. Could add if needed.
+
+    # Deduplicate articulations per note.
+    for note in notes:
+        if "articulations" in note:
+            note["articulations"] = list(dict.fromkeys(note["articulations"]))
+
+    return notes
+
+
 def _activation_for_note(output: Any, pitch: int, start: float, end: float) -> float | None:
     if not isinstance(output, dict) or "note" not in output:
         return None
@@ -505,7 +679,9 @@ def _activation_for_note(output: Any, pitch: int, start: float, end: float) -> f
     return round(float(np.clip(np.mean(values), 0.0, 1.0)), 4)
 
 
-def transcribe_audio(source: Path, title: str, tempo: int, meter: str, instrument: str) -> tuple[dict[str, Any], dict[str, Any]]:
+def transcribe_audio(
+    source: Path, title: str, tempo: int | None = None, meter: str | None = None, instrument: str = "Piano"
+) -> tuple[dict[str, Any], dict[str, Any]]:
     try:
         from basic_pitch import ICASSP_2022_MODEL_PATH
         from basic_pitch.inference import Model, predict
@@ -514,7 +690,7 @@ def transcribe_audio(source: Path, title: str, tempo: int, meter: str, instrumen
         model_output, _, events = predict(
             source,
             model_or_model_path=model,
-            midi_tempo=tempo,
+            midi_tempo=tempo or 120,
             onset_threshold=0.5,
             frame_threshold=0.35,
             minimum_note_length=58,
@@ -526,7 +702,27 @@ def transcribe_audio(source: Path, title: str, tempo: int, meter: str, instrumen
         ) from error
     if not events:
         raise ValueError("No musical notes were detected. This may not be a music recording; try a clear recording with a prominent instrument.")
-    numerator, denominator = (int(part) for part in meter.split("/"))
+
+    event_dicts = [
+        {"start": float(start), "end": float(end)}
+        for start, end, _midi_pitch, _velocity, _bends in events
+    ]
+
+    # Auto-detect tempo and meter when the caller did not supply them.
+    detected_tempo = tempo
+    tempo_confidence = None
+    if detected_tempo is None:
+        detected_tempo, tempo_confidence = estimate_tempo(event_dicts)
+    detected_meter = meter
+    meter_confidence = None
+    if detected_meter is None:
+        detected_meter, meter_confidence = estimate_meter(event_dicts, detected_tempo)
+
+    if detected_tempo is None:
+        detected_tempo = 120
+    if detected_meter is None:
+        detected_meter = "4/4"
+    numerator, denominator = (int(part) for part in detected_meter.split("/"))
     bar_beats = numerator * 4 / denominator
     duration_seconds = 0.0
     try:
@@ -543,48 +739,91 @@ def transcribe_audio(source: Path, title: str, tempo: int, meter: str, instrumen
         duration_seconds = 0.0
     notes: list[dict[str, Any]] = []
     activations: list[float] = []
+    key_events = [
+        {"pitch": int(midi_pitch), "start": float(start), "end": float(end)}
+        for start, end, midi_pitch, _velocity, _bends in events
+        if 0 <= int(midi_pitch) <= 127
+    ]
+    detected_key, key_confidence = estimate_key(key_events)
     for start, end, midi_pitch, velocity, _bends in events:
         midi_pitch = int(midi_pitch)
         if not 0 <= midi_pitch <= 127:
             continue
-        start_beats = max(0.0, float(start) * tempo / 60)
-        end_beats = max(start_beats + 0.25, float(end) * tempo / 60)
-        quantized_start = round(start_beats * 4) / 4
-        quantized_end = max(quantized_start + 0.25, round(end_beats * 4) / 4)
+        start_beats = max(0.0, float(start) * detected_tempo / 60)
+        end_beats = max(start_beats + 0.25, float(end) * detected_tempo / 60)
+        quantized_start, quantized_duration, tuplet = quantize_note(start_beats, end_beats)
         measure = int(quantized_start // bar_beats) + 1
         beat = round(quantized_start - (measure - 1) * bar_beats, 4)
-        duration = round(quantized_end - quantized_start, 4)
+        duration = quantized_duration
         activation = _activation_for_note(model_output, midi_pitch, float(start), float(end))
         if activation is not None:
             activations.append(activation)
         velocity = int(round(float(velocity) * 127))
         dynamic = next((name for threshold, name in VELOCITY_DYNAMICS if velocity < threshold), "ff")
         notes.append({
-            "pitch": f"{PITCH_NAMES[midi_pitch % 12]}{midi_pitch // 12 - 1}",
+            "pitch": spell_midi_pitch(midi_pitch, detected_key),
             "measure": measure,
             "beat": beat,
             "duration": duration,
             "hand": "R",
             "finger": "",
             "dynamic": dynamic,
+            "velocity": velocity,
             "confidence": activation,
+            "part": "P1",
+            "voice": "1",
+            "staffNumber": "1",
+            "tuplet": tuplet,
+            "ornament": None,
+            "grace": False,
+            "tie": False,
+            "ties": [],
+            "articulations": [],
+            "fermata": False,
+            "pedal": None,
+            "sourceStartSeconds": round(float(start), 5),
+            "sourceEndSeconds": round(float(end), 5),
         })
     if not notes:
         raise ValueError("No usable musical notes were detected. Check that the file contains music rather than speech, noise, or silence.")
+
+    # Infer articulations/pedal from acoustic properties for audio/video sources.
+    notes = _infer_articulations_from_audio(notes, detected_tempo)
+
+    hand_result = assign_hands(notes)
+    hand_notes = apply_hand_assignments(notes, hand_result)
+    fingering_result = recommend_fingering(hand_notes)
+    final_notes = apply_fingering(hand_notes, fingering_result)
+
     highest_note_measure = max(note["measure"] for note in notes)
     duration_measure_count = 1
     if duration_seconds > 0:
-        duration_beats = duration_seconds * tempo / 60
+        duration_beats = duration_seconds * detected_tempo / 60
         duration_measure_count = max(1, int(math.ceil(duration_beats / bar_beats)))
     score = {
+        "schemaVersion": 2,
         "title": title[:100] or source.stem[:100] or "Audio transcription",
         "composer": "",
         "instrument": instrument,
-        "tempo": tempo,
-        "meter": meter,
-        "key": "C major",
+        "tempo": detected_tempo,
+        "meter": detected_meter,
+        "tempoConfidence": tempo_confidence,
+        "meterConfidence": meter_confidence,
+        "key": detected_key,
+        "keyConfidence": key_confidence,
+        "keys": [{"measure": 1, "beat": 0, "key": detected_key}],
+        "meters": [{"measure": 1, "beat": 0, "meter": detected_meter}],
+        "tempos": [{"measure": 1, "beat": 0, "tempo": detected_tempo}],
+        "parts": [{"id": "P1", "name": instrument}],
         "measureCount": max(highest_note_measure, duration_measure_count),
-        "notes": notes,
+        "notes": final_notes,
+        "reviewFlags": (
+            ["Key estimate is uncertain; verify the key and enharmonic spelling."]
+            if key_confidence < 0.25 else []
+        ) + (
+            ["Some note activations are low; review those notes before exporting."]
+            if any(note.get("confidence") is not None and note["confidence"] < 0.35 for note in notes) else []
+        ),
     }
     confidence = {
         "score": round(sum(activations) / len(activations), 4) if activations else None,
@@ -870,14 +1109,14 @@ async def _run_score_job(handle: JobHandle, path: Path, title: str) -> dict[str,
     }
 
 
-async def _run_audio_job(handle: JobHandle, path: Path, title: str, tempo: int, meter: str, instrument: str) -> dict[str, Any]:
+async def _run_audio_job(handle: JobHandle, path: Path, title: str, tempo: int | None, meter: str | None, instrument: str) -> dict[str, Any]:
     handle.update("running", 10, "Listening to the recording and finding notes.")
     score, confidence = await run_in_threadpool(transcribe_audio, path, title, tempo, meter, instrument)
     handle.update("running", 90, "Placing the notes on the score.")
     return {"score": score, "confidence": confidence, "source": {"kind": "audio", "filename": path.name}}
 
 
-async def _run_video_job(handle: JobHandle, path: Path, title: str, tempo: int, meter: str, instrument: str) -> dict[str, Any]:
+async def _run_video_job(handle: JobHandle, path: Path, title: str, tempo: int | None, meter: str | None, instrument: str) -> dict[str, Any]:
     settings = get_settings()
     handle.update("running", 10, "Extracting the audio from the video.")
     audio_path = await run_in_threadpool(extract_video_audio, path, settings, handle.workdir)
@@ -892,8 +1131,8 @@ async def create_job(
     file: UploadFile = File(...),
     kind: str = Form(default="audio"),
     title: str = Form(default="", max_length=100),
-    tempo: int = Form(default=120, ge=1),
-    meter: str = Form(default="4/4", pattern=r"^\d+/\d+$"),
+    tempo: int | None = Form(default=None, ge=1),
+    meter: str | None = Form(default=None, pattern=r"^\d+/\d+$"),
     instrument: str = Form(default="Piano", max_length=30),
     user_id: str | None = Depends(current_user_id),
 ) -> dict[str, Any]:
@@ -1000,8 +1239,8 @@ async def analyze_score(
 async def analyze_audio(
     file: UploadFile = File(...),
     title: str = Form(default="", max_length=100),
-    tempo: int = Form(default=120, ge=1),
-    meter: str = Form(default="4/4", pattern=r"^\d+/\d+$"),
+    tempo: int | None = Form(default=None, ge=1),
+    meter: str | None = Form(default=None, pattern=r"^\d+/\d+$"),
     instrument: str = Form(default="Piano", max_length=30),
 ) -> dict[str, Any]:
     if instrument not in {"Piano", "Guitar", "Violin", "Flute", "Other"}:
@@ -1009,7 +1248,9 @@ async def analyze_audio(
     settings = get_settings()
     path, temporary = await _save_upload(file, ALLOWED_AUDIO, settings)
     try:
-        score, confidence = await run_in_threadpool(transcribe_audio, path, title or Path(file.filename or "").stem, tempo, meter, instrument)
+        score, confidence = await run_in_threadpool(
+            transcribe_audio, path, title or Path(file.filename or "").stem, tempo, meter, instrument
+        )
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     except RuntimeError as error:
@@ -1024,8 +1265,8 @@ async def analyze_audio(
 async def analyze_video(
     file: UploadFile = File(...),
     title: str = Form(default="", max_length=100),
-    tempo: int = Form(default=120, ge=1),
-    meter: str = Form(default="4/4", pattern=r"^\d+/\d+$"),
+    tempo: int | None = Form(default=None, ge=1),
+    meter: str | None = Form(default=None, pattern=r"^\d+/\d+$"),
     instrument: str = Form(default="Piano", max_length=30),
 ) -> dict[str, Any]:
     if instrument not in {"Piano", "Guitar", "Violin", "Flute", "Other"}:
@@ -1286,8 +1527,8 @@ async def transcribe_youtube(
     url: str = Form(min_length=8, max_length=2048),
     authorized: bool = Form(default=False),
     title: str = Form(default="", max_length=100),
-    tempo: int = Form(default=120, ge=1),
-    meter: str = Form(default="4/4", pattern=r"^\d+/\d+$"),
+    tempo: int | None = Form(default=None, ge=1),
+    meter: str | None = Form(default=None, pattern=r"^\d+/\d+$"),
     instrument: str = Form(default="Piano", max_length=30),
 ) -> dict[str, Any]:
     settings = get_settings()

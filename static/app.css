@@ -84,12 +84,59 @@
     .measure-top { display: flex; justify-content: space-between; margin: 0 3px 2px; color: #9aa198; font-size: 9px; }
     .measure svg { display: block; width: 100%; height: auto; overflow: visible; }
     .staff-line { stroke: #d7dcd4; stroke-width: .8; }
+    .ledger-line { stroke: #68736c; stroke-width: .9; }
+    .staff-join { stroke: #89938b; stroke-width: 1; }
+    .score-clef { color: #64736a; font-family: "Noto Music", "Segoe UI Symbol", serif; }
     .bar-line { stroke: #cbd2c8; stroke-width: 1; }
     .note-head { fill: #34443a; stroke: #34443a; stroke-width: 1; }
     .note-head.hollow { fill: #fff; }
     .note-stem { stroke: #34443a; stroke-width: 1.2; }
-    .note-accidental { fill: #59665c; font: 11px Georgia, serif; }
+    .note-flag { fill: #34443a; }
+    .note-beam { stroke: #34443a; stroke-width: 2.6; stroke-linecap: square; }
+    .note-accidental { color: #34443a; }
+    .note-tie { fill: none; stroke: #34443a; stroke-width: 1; }
+    .note-dot, .rest-dot { fill: #34443a; }
+    .score-rest { fill: #34443a; font-family: "Noto Music", "Segoe UI Symbol", serif; }
+    .ornament-label, .tuplet-label { fill: #59665c; font: 8px Georgia, serif; text-anchor: middle; }
+    .tuplet-bracket { fill: none; stroke: #59665c; stroke-width: .8; }
+    .grace-note { transform-box: fill-box; transform-origin: center; transform: scale(.85); }
     .note-name-label { fill: #243d2c; font: 700 7px "DM Sans", sans-serif; text-anchor: middle; dominant-baseline: middle; }
+
+    /* Articulation, fingering, dynamic, and hold marks. */
+    .artic-mark { stroke: #34443a; fill: none; stroke-width: 1.3; stroke-linecap: round; }
+    .artic-mark.accent { stroke-width: 1.6; }
+    .artic-mark.accent.strong { fill: #34443a; }
+    .artic-mark.tenuto { stroke-width: 2; }
+    .artic-mark.portato { stroke-width: 2; stroke-dasharray: 3 2.4; }
+    .artic-mark.staccato { fill: #34443a; stroke: none; }
+    .artic-mark.spriccato { fill: none; }
+    .artic-mark.spiccato { fill: none; stroke: #34443a; stroke-width: 1.2; stroke-linejoin: round; }
+    .fermata-mark { fill: none; stroke: #34443a; stroke-width: 1.2; stroke-linecap: round; }
+    .fermata-mark circle { fill: #34443a; stroke: none; }
+    .finger-mark circle { fill: var(--green-soft); stroke: var(--green); stroke-width: .9; }
+    .finger-mark text { fill: var(--green-dark); font: 700 5.6px "DM Sans", sans-serif; text-anchor: middle; }
+    .dynamic-mark { fill: #6b4d2e; font: italic 700 7.5px Georgia, serif; }
+    .hold-mark path { fill: none; stroke: #9c6a24; stroke-width: 1.1; stroke-linecap: round; stroke-dasharray: 2 1.6; }
+    .score-note.is-accented .note-head { fill: #21372b; }
+    .note-head-serif { stroke: #34443a; stroke-width: 1; fill: none; }
+
+    /* Sprite accents so each note value reads differently. */
+    .sprite-whole ellipse, .sprite-breve ellipse { stroke-width: 1.4; }
+    .sprite-half ellipse { stroke-width: 1.1; }
+    .sprite-quarter ellipse, .sprite-eighth ellipse { stroke-width: .9; }
+    .sprite-sixteenth ellipse, .sprite-thirtysecond ellipse, .sprite-sixtyfourth ellipse { stroke-width: .8; }
+
+    /* Analysis result review panel. */
+    .review-hero { display: grid; gap: 10px; margin-bottom: 14px; padding: 16px 18px; border: 1px solid #dbe7de; border-radius: 12px; background: linear-gradient(135deg, #f2f8f3, #fbfcfa); }
+    .review-hero h2 { margin: 0; font: 700 17px "Manrope", sans-serif; letter-spacing: -.4px; }
+    .review-hero p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+    .review-stats { display: flex; flex-wrap: wrap; gap: 8px; }
+    .review-stat { display: grid; gap: 2px; min-width: 92px; padding: 9px 11px; border: 1px solid #e2eae3; border-radius: 9px; background: #fff; }
+    .review-stat b { font: 700 15px "Manrope", sans-serif; color: var(--green-dark); }
+    .review-stat span { color: #7d887f; font-size: 9px; }
+    .legend-row { display: flex; flex-wrap: wrap; gap: 9px; padding: 10px 14px; border-top: 1px solid #edf0ec; }
+    .legend-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid #e5ebe4; border-radius: 6px; background: #fbfcfa; color: #5b6a5e; font-size: 9px; }
+    .legend-chip svg { width: 26px; height: 16px; }
     .measure-empty { display: grid; height: 157px; place-items: center; color: #a0a8a2; font: italic 12px var(--serif); }
     .score-meta { display: flex; flex-wrap: wrap; gap: 7px; padding: 10px 14px; border-top: 1px solid #edf0ec; }
     .meta-chip { padding: 5px 8px; border: 1px solid #e9ece6; border-radius: 5px; background: #fbfcfa; color: #768078; font-size: 9px; }
@@ -142,6 +189,21 @@
     .project-card-meta span { padding: 4px 6px; border-radius: 4px; background: #f4f6f3; color: #77817a; font-size: 9px; }
     .library-empty { grid-column: 1/-1; padding: 45px 20px; color: var(--muted); text-align: center; }
     .practice-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, .65fr); gap: 14px; }
+    .practice-keyboard-slot { padding: 11px; }
+    .piano-card { margin: 11px; }
+    .piano-keyboard-scroll { overflow-x: auto; padding: 8px 0 12px; }
+    .piano-keyboard { position: relative; height: 160px; min-width: 42px; user-select: none; }
+    .piano-key { position: absolute; bottom: 0; border: 1px solid #aeb7af; cursor: pointer; transition: background .12s, transform .12s; }
+    .piano-white { height: 150px; width: 42px; background: #fff; border-radius: 0 0 5px 5px; color: #4c5650; font-size: 8px; padding-top: 105px; text-align: center; }
+    .piano-black { height: 96px; width: 28px; background: #202724; border-color: #111; border-radius: 0 0 4px 4px; color: #fff; z-index: 3; font-size: 7px; padding-top: 58px; text-align: center; }
+    .piano-key.left-hand { background: #dbeaf7; border-color: #80aaca; }
+    .piano-key.right-hand { background: #e8d8c7; border-color: #c5a47f; }
+    .piano-key.active { background: #91c59d; border-color: #5c9a69; transform: translateY(3px); }
+    .piano-key .key-finger { display: block; margin-top: 4px; font-weight: 800; font-size: 11px; }
+    .piano-legend { display: flex; gap: 14px; color: var(--muted); font-size: 9px; padding: 2px 4px 8px; }
+    .piano-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; }
+    .legend-right { background: #c5a47f; }
+    .legend-left { background: #80aaca; }
     .practice-notes { display: grid; gap: 6px; max-height: 530px; overflow: auto; padding: 11px; }
     .practice-note { display: grid; width: 100%; grid-template-columns: 46px minmax(40px, .7fr) minmax(90px, 1fr) auto; align-items: center; gap: 10px; padding: 10px; border: 1px solid #edf0ec; border-radius: 6px; background: #fff; cursor: pointer; text-align: left; transition: background .15s, border-color .15s; }
     .practice-note:hover { border-color: #b6cbbb; }
@@ -190,6 +252,13 @@
     .youtube-preview iframe { width: 100%; aspect-ratio: 16/9; border: 0; border-radius: 6px; background: #101714; }
     .youtube-preview h3 { margin: 0; font: 700 12px "Manrope", sans-serif; }
     .youtube-preview p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.55; }
+            .practice-how { display: block; margin-top: 3px; color: #7d9484; font-size: 9px; font-style: normal; }
+    .practice-note em { grid-column: 1 / -1; }
+    .analysis-intro { display: grid; gap: 9px; margin-bottom: 4px; }
+    .analysis-steps { display: flex; flex-wrap: wrap; gap: 6px; }
+    .analysis-step { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid #e2eae3; border-radius: 999px; background: #fbfcfa; color: #5b6a5e; font-size: 9px; }
+    .analysis-step b { display: grid; width: 14px; height: 14px; place-items: center; border-radius: 50%; background: var(--green); color: #fff; font-size: 8px; }
+    .how-to-play { display: block; margin-top: 3px; color: #8a958c; font-size: 8px; line-height: 1.35; }
     .analysis-section { display: grid; gap: 9px; padding: 12px; border: 1px solid #edf0ec; border-radius: 7px; }
     .analysis-section h3 { margin: 0; font: 700 11px "Manrope", sans-serif; }
     .analysis-settings { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }

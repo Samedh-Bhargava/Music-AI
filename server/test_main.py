@@ -21,6 +21,7 @@ from server.main import (
     parse_musicxml,
     recognize_score,
 )
+from server.music_fidelity import estimate_key, estimate_meter, estimate_tempo, quantize_note, spell_midi_pitch
 
 
 MUSICXML = b"""<?xml version="1.0" encoding="UTF-8"?>
@@ -54,7 +55,7 @@ class MusicXmlTests(unittest.TestCase):
         self.assertEqual(score["instrument"], "Piano")
         self.assertEqual(score["key"], "D major")
         self.assertEqual(score["meter"], "3/4")
-        self.assertEqual([note["pitch"] for note in score["notes"]], ["C4", "E4", "C#3"])
+        self.assertEqual([note["pitch"] for note in score["notes"]], ["C4", "E4", "Db3"])
         self.assertEqual([note["beat"] for note in score["notes"]], [0, 0, 1])
         self.assertEqual(score["notes"][0]["dynamic"], "p")
         self.assertEqual(score["notes"][2]["hand"], "L")
@@ -78,7 +79,7 @@ class MusicXmlTests(unittest.TestCase):
 
     def test_converts_musicxml_pitches(self):
         self.assertEqual(_midi_pitch("C", 0, "4"), ("C4", 60))
-        self.assertEqual(_midi_pitch("D", -1, "3"), ("C#3", 49))
+        self.assertEqual(_midi_pitch("D", -1, "3"), ("Db3", 49))
         self.assertIsNone(_midi_pitch("E", 0.5, "4"))
 
     def test_preserves_scores_larger_than_the_previous_note_limit(self):
@@ -127,6 +128,87 @@ class MusicXmlTests(unittest.TestCase):
         self.assertIn(("G5", 13, 0.5), [(note["pitch"], note["measure"], note["duration"]) for note in score["notes"]])
         self.assertIn(("A4", 14, 0.5), [(note["pitch"], note["measure"], note["duration"]) for note in score["notes"]])
 
+    def test_preserves_tuplets_voices_ties_ornaments_and_timing_maps(self):
+        xml = MUSICXML.replace(
+            b"<note><pitch><step>C</step><octave>4</octave></pitch><duration>480</duration><type>quarter</type><staff>1</staff></note>",
+            b"<note><pitch><step>C</step><octave>4</octave></pitch><duration>320</duration><type>eighth</type>"
+            b"<voice>3</voice><staff>1</staff><time-modification><actual-notes>3</actual-notes>"
+            b"<normal-notes>2</normal-notes></time-modification><notations><tied type=\"start\"/>"
+            b"<ornaments><trill-mark/></ornaments></notations></note>",
+        )
+
+        score = parse_musicxml(xml, "fallback")
+
+        note = score["notes"][0]
+        self.assertEqual(score["schemaVersion"], 2)
+        self.assertEqual((note["part"], note["voice"], note["staffNumber"]), ("P1", "3", "1"))
+        self.assertEqual(note["tuplet"], "3:2")
+        self.assertEqual(note["ornament"], "trill")
+        self.assertEqual(note["ties"], ["start"])
+        self.assertTrue(note["tie"])
+        self.assertEqual(score["keys"][0]["key"], "D major")
+        self.assertEqual(score["meters"][0]["meter"], "3/4")
+        self.assertEqual(score["parts"][0]["name"], "Piano")
+
+
+class MusicFidelityTests(unittest.TestCase):
+    def test_quantizer_preserves_triplet_positions_and_duration(self):
+        start, duration, tuplet = quantize_note(1 / 3, 2 / 3)
+
+        self.assertAlmostEqual(start, 1 / 3, places=5)
+        self.assertAlmostEqual(duration, 1 / 3, places=5)
+        self.assertEqual(tuplet, "3:2")
+
+    def test_quantizer_keeps_binary_subdivisions_unmarked(self):
+        start, duration, tuplet = quantize_note(0.375, 0.5)
+
+        self.assertEqual((start, duration, tuplet), (0.5, 0.125, None))
+
+    def test_quantizer_does_not_move_end_of_bar_event_into_previous_measure(self):
+        start, _duration, _tuplet = quantize_note(3.9375, 4.1875)
+
+        self.assertEqual(start, 4.0)
+
+    def test_key_estimation_and_spelling_follow_flat_key(self):
+        events = [
+            {"pitch": pitch, "start": index, "end": index + 1}
+            for index, pitch in enumerate((60, 62, 64, 65, 67, 69, 71, 72, 67, 64, 60))
+        ]
+
+        key, confidence = estimate_key(events)
+
+        self.assertEqual(key, "C major")
+        self.assertGreater(confidence, 0)
+        self.assertEqual(spell_midi_pitch(70, "Bb major"), "Bb4")
+        self.assertEqual(spell_midi_pitch(68, "F minor"), "Ab4")
+        self.assertEqual(spell_midi_pitch(66, "F# major"), "F#4")
+        self.assertEqual(spell_midi_pitch(59, "Cb major"), "Cb4")
+
+    def test_tempo_estimation_from_onsets(self):
+        # Regular onsets every 0.5 seconds = 120 BPM
+        events = [
+            {"start": i * 0.5, "end": i * 0.5 + 0.25, "strength": 1.0}
+            for i in range(16)
+        ]
+        tempo, confidence = estimate_tempo(events)
+
+        self.assertEqual(tempo, 120)
+        self.assertGreater(confidence, 0)
+
+    def test_meter_estimation_returns_valid_meter(self):
+        # 4/4: strong-weak-medium-weak repeating
+        events = []
+        for bar in range(4):
+            for beat, strength in enumerate([1.0, 0.4, 0.7, 0.4]):
+                events.append(
+                    {"start": bar * 2 + beat * 0.5, "end": bar * 2 + beat * 0.5 + 0.3, "strength": strength}
+                )
+        tempo, _ = estimate_tempo(events)
+        meter, confidence = estimate_meter(events, tempo)
+
+        self.assertIn(meter, {"2/4", "3/4", "4/4", "6/8"})
+        self.assertGreater(confidence, 0)
+
 
 class AudiverisTests(unittest.TestCase):
     def test_runs_full_transcription_and_parses_export(self):
@@ -139,6 +221,8 @@ class AudiverisTests(unittest.TestCase):
             source = Path(directory) / "score.png"
             source.touch()
             with patch("server.main._audiveris_command", return_value="audiveris"), patch(
+                "server.main.preprocess_score_image", return_value=(source, ["low resolution"])
+            ), patch(
                 "server.main.subprocess.run", side_effect=finish_transcription
             ) as run:
                 score = recognize_score(source, "fallback")
@@ -146,6 +230,7 @@ class AudiverisTests(unittest.TestCase):
         command = run.call_args.args[0]
         self.assertIn("-transcribe", command)
         self.assertEqual(score["title"], "Test score")
+        self.assertEqual(score["reviewFlags"], ["low resolution"])
 
     def test_includes_audiveris_log_when_no_musicxml_is_exported(self):
         def finish_without_export(command, **_kwargs):
@@ -166,6 +251,8 @@ class AudiverisTests(unittest.TestCase):
             source = Path(directory) / "score.png"
             source.touch()
             with patch("server.main._audiveris_command", return_value="audiveris"), patch(
+                "server.main.preprocess_score_image", return_value=(source, [])
+            ), patch(
                 "server.main.subprocess.run", side_effect=finish_without_export
             ):
                 with self.assertRaisesRegex(ValueError, "Could not export since transcription") as context:
@@ -328,6 +415,58 @@ class ActivationTests(unittest.TestCase):
 
     def test_activation_returns_none_for_out_of_range_pitch(self):
         self.assertIsNone(_activation_for_note({"note": np.zeros((10, 88))}, 110, 0, 0.1))
+
+
+class NotationMetadataTests(unittest.TestCase):
+    def test_musicxml_note_carries_articulations_and_fermata(self):
+        musicxml = """<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>1</divisions></attributes>
+      <note>
+        <pitch><step>C</step><octave>4</octave></pitch>
+        <duration>1</duration>
+        <type>quarter</type>
+        <articulations><staccato/></articulations>
+        <notations><fermata>normal</fermata></notations>
+      </note>
+    </measure>
+  </part>
+</score-partwise>"""
+        project = parse_musicxml(musicxml.encode("utf-8"), "Test")
+        self.assertEqual(project["notes"][0]["articulations"], ["staccato"])
+        self.assertTrue(project["notes"][0]["fermata"])
+        self.assertIsNone(project["notes"][0]["velocity"])
+
+    def test_musicxml_note_carries_pedal_and_tie(self):
+        musicxml = """<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>1</divisions></attributes>
+      <note>
+        <pitch><step>E</step><octave>4</octave></pitch>
+        <duration>1</duration>
+        <type>quarter</type>
+        <tie type="start"/>
+        <notations><pedal type="sustain"/></notations>
+      </note>
+    </measure>
+  </part>
+</score-partwise>"""
+        project = parse_musicxml(musicxml.encode("utf-8"), "Test")
+        self.assertTrue(project["notes"][0]["tie"])
+        self.assertEqual(project["notes"][0]["ties"], ["start"])
+        self.assertEqual(project["notes"][0]["pedal"], "sustain")
+
+    def test_notation_meta_parse_articulation(self):
+        from server.notation_meta import parse_note_articulations
+        from defusedxml import ElementTree as ET
+        root = ET.fromstring("<note><staccato/><accent/><staccatissimo/></note>")
+        self.assertEqual(set(parse_note_articulations(root)), {"staccato", "accent", "staccatissimo"})
 
 
 if __name__ == "__main__":

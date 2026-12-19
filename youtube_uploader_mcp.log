@@ -1,0 +1,100 @@
+[DEBUG] Registering tool: authenticate
+
+[DEBUG] Registering tool: accesstoken
+
+[DEBUG] Registering tool: channels
+
+[DEBUG] Registering tool: refreshtoken
+
+[DEBUG] Registering tool: upload_video
+
+[DEBUG] Registering tool: update_video
+
+[DEBUG] Registering tool: list_videos
+
+[DEBUG] Registering tool: check_job_status
+
+[INFO] beforeAny: initialize, 1, &{{initialize {<nil>}} {2025-11-25 {map[] <nil> 0x1bf2500} {vscode-agent-host 1.151.0}}}
+
+[INFO] beforeAny: tools/list, 2, &{{{tools/list {<nil>}} {}}}
+
+[INFO] beforeAny: tools/list, 3, &{{{tools/list {<nil>}} {}}}
+
+[INFO] beforeAny: tools/list, 4, &{{{tools/list {<nil>}} {}}}
+
+[INFO] beforeAny: tools/list, 5, &{{{tools/list {<nil>}} {}}}
+
+[INFO] beforeAny: tools/list, 6, &{{{tools/list {<nil>}} {}}}
+
+[INFO] beforeAny: tools/list, 7, &{{{tools/list {<nil>}} {}}}
+
+[DEBUG] Registering tool: authenticate
+
+[DEBUG] Registering tool: accesstoken
+
+[DEBUG] Registering tool: channels
+
+[DEBUG] Registering tool: refreshtoken
+
+[DEBUG] Registering tool: upload_video
+
+[DEBUG] Registering tool: update_video
+
+[DEBUG] Registering tool: list_videos
+
+[DEBUG] Registering tool: check_job_status
+
+[INFO] beforeAny: initialize, 1, &{{initialize {<nil>}} {2025-11-25 {map[] <nil> 0x1bf2500} {vscode-agent-host 1.151.0}}}
+
+[INFO] beforeAny: tools/list, 2, &{{{tools/list {<nil>}} {}}}
+
+[INFO] beforeAny: tools/list, 3, &{{{tools/list {<nil>}} {}}}
+
+[INFO] beforeAny: tools/list, 4, &{{{tools/list {<nil>}} {}}}
+
+[INFO] beforeAny: tools/list, 5, &{{{tools/list {<nil>}} {}}}
+
+[INFO] beforeAny: tools/list, 6, &{{{tools/list {<nil>}} {}}}
+
+[INFO] beforeAny: tools/list, 7, &{{{tools/list {<nil>}} {}}}
+
+[INFO] beforeAny: tools/list, 8, &{{{tools/list {<nil>}} {}}}
+
+[INFO] beforeAny: tools/list, 9, &{{{tools/list {<nil>}} {}}}
+
+[INFO] beforeAny: tools/list, 10, &{{{tools/list {<nil>}} {}}}
+
+[INFO] beforeAny: tools/list, 11, &{{{tools/list {<nil>}} {}}}
+
+[INFO] beforeAny: tools/list, 12, &{{{tools/list {<nil>}} {}}}
+
+[INFO] beforeAny: tools/list, 13, &{{{tools/list {<nil>}} {}}}
+
+[INFO] beforeAny: tools/list, 14, &{{{tools/list {<nil>}} {}}}
+
+[INFO] beforeAny: tools/list, 15, &{{{tools/list {<nil>}} {}}}
+
+[INFO] beforeAny: tools/list, 16, &{{{tools/list {<nil>}} {}}}
+
+[DEBUG] Registering tool: authenticate
+
+[DEBUG] Registering tool: accesstoken
+
+[DEBUG] Registering tool: channels
+
+[DEBUG] Registering tool: refreshtoken
+
+[DEBUG] Registering tool: upload_video
+
+[DEBUG] Registering tool: update_video
+
+[DEBUG] Registering tool: list_videos
+
+[DEBUG] Registering tool: check_job_status
+
+[INFO] beforeAny: initialize, 1, &{{initialize {<nil>}} {2025-11-25 {map[] <nil> 0x1ec2500} {vscode-agent-host 1.151.1}}}
+
+[INFO] beforeAny: tools/list, 2, &{{{tools/list {<nil>}} {}}}
+
+[INFO] beforeAny: tools/list, 3, &{{{tools/list {<nil>}} {}}}
+

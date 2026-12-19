@@ -17,3 +17,7 @@ desktop/dist/
 eval/private/
 eval/reports/*
 !eval/reports/baseline-2026-12-08/
+!eval/reports/phase3-2026-12-09/
+!eval/reports/phase3-2026-12-09/report.json
+!eval/reports/phase3-2026-12-09/report.md
+!eval/reports/phase3-2026-12-09/report.html

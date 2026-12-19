@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from eval.groundtruth import parse_musicxml_truth
+from eval.run_eval import aggregate, score_musicxml_case
 from eval.metrics import (
     match_score_events,
     match_time_events,
@@ -105,6 +106,34 @@ class GroundTruthTests(unittest.TestCase):
     def test_key_change_case_ends_in_flat_key(self):
         truth = _truth("key-change")
         self.assertEqual(truth["key"], "Bb major")
+
+
+class ProductionImportTests(unittest.TestCase):
+    def test_import_preserves_two_voice_identity(self):
+        result = score_musicxml_case(
+            {
+                "name": "two-voice",
+                "kind": "musicxml",
+                "input": "two-voice.musicxml",
+                "ground_truth": "two-voice.musicxml",
+            },
+            CASES,
+        )
+
+        self.assertEqual(result["voicePreservation"], 1.0)
+        self.assertEqual(result["partsPreservation"], 1.0)
+        self.assertEqual(result["scoreMatch"]["f1"], 1.0)
+
+
+class AggregateTests(unittest.TestCase):
+    def test_audio_key_match_excludes_non_audio_cases(self):
+        result = aggregate([
+            {"kind": "audio", "status": "ok", "keyMatch": True},
+            {"kind": "audio", "status": "ok", "keyMatch": False},
+            {"kind": "musicxml", "status": "ok", "keyMatch": True},
+        ])
+
+        self.assertEqual(result["meanAudioKeyMatch"], 0.5)
 
 
 if __name__ == "__main__":

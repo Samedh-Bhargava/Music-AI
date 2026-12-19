@@ -30,13 +30,13 @@ and `report.html`.
 
 | Kind | Input | Pipeline under test | Metrics |
 |---|---|---|---|
-| `audio` | WAV | `transcribe_audio` (Basic Pitch + quantization) | onset F1, offset F1 (50 ms / 20% rules, mir_eval semantics + cross-checked with mir_eval when installed), exact-measure rhythm score, tuplet recall, ornament recall |
-| `musicxml` | MusicXML | production `parse_musicxml` | pitch/beat/duration F1, rhythm score, tuplet recall, ornament recall, staff preservation, voice preservation, key/meter match |
+| `audio` | WAV | `transcribe_audio` (Basic Pitch + quantization) | onset F1, offset F1 (50 ms / 20% rules, mir_eval semantics + cross-checked with mir_eval when installed), exact-measure rhythm score, tuplet recall, ornament recall, key match |
+| `musicxml` | MusicXML | production `parse_musicxml` | pitch/beat/duration F1, rhythm score, tuplet recall, ornament recall, staff, voice, and part preservation, key/meter match |
 | `score` | PNG page | Audiveris → `parse_musicxml` | same as `musicxml` (reported *unavailable* when Audiveris is not installed) |
 
 Ground truth is parsed with the richer parser in `eval/groundtruth.py`, which
-keeps parts, staves, voices, tuplets, ornaments, and key/meter — exactly the
-structure the production importer currently drops, so the gaps stay visible.
+keeps parts, staves, voices, tuplets, ornaments, and key/meter. Production
+MusicXML import is scored for pitch, timing, staff, voice, and part preservation.
 
 ## Adding cases
 
@@ -69,6 +69,6 @@ need the app's own stack (`server/requirements.txt`) plus TensorFlow.
 
 ## Baseline
 
-`eval/BASELINE.md` records the numbers for the current system. After an
-improvement lands, re-run and update it; `--compare ... --fail-under` gates
-regressions in CI.
+`eval/BASELINE.md` retains the Phase 2 comparison baseline and records the
+Phase 3 results. After an improvement lands, re-run it; `--compare ... --fail-under`
+gates regressions in CI.

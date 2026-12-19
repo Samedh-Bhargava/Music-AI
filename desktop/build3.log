@@ -1,0 +1,10 @@
+
+> sonora-desktop@1.0.0 build:win
+> electron-builder --win
+
+  • electron-builder  version=24.13.3 os=10.0.26200
+  • loaded configuration  file=package.json ("build" field)
+  • rebuilding native dependencies  dependencies=deasync@0.1.32 platform=win32 arch=x64
+  • packaging       platform=win32 arch=x64 electron=45.4.1 appOutDir=dist\win-unpacked
+  • building        target=nsis file=dist\Sonora-Setup.exe archs=x64 oneClick=false perMachine=false
+  • building block map  blockMapFile=dist\Sonora-Setup.exe.blockmap

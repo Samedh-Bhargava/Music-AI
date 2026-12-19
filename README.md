@@ -30,10 +30,12 @@ Run the backend tests with `python -m unittest discover -s server -p "test_*.py"
 - MusicXML import preserves all instrument parts and exported measures, including empty trailing measures. The editor currently combines parts into one editable note list, so part identity and separate instrument playback are not retained.
 - Transcribe WAV, MP3, M4A, FLAC, OGG, and AIFF audio files with Spotify Basic Pitch using stricter onset/frame and note-length settings. Uploads are limited by default (100 MB, 15 minutes of audio/video, 20 PDF pages — all configurable; see Configuration).
 - The Studio has no application-defined note or measure cap. The **Measures** field supports free-handed completion of incomplete recognition results or scores with skipped/resting passages.
+- MusicXML part, voice, staff, tie, tuplet, ornament, key, meter, and tempo-map metadata are retained in the version-2 score data and MusicXML export. The editor displays these in one editable note list.
 - Heavy score/audio/video analysis runs as background jobs (`POST /api/jobs`): the browser shows stage, percent, ETA, and queue position, and you can close the page and come back. Jobs queue instead of failing when the server is busy; concurrency is configurable (default 1).
 - Cloud requests have a 15-second timeout. If an individual saved score is damaged, it is skipped without preventing the other scores from loading.
 - Transcribe user-provided MP4, MOV, M4V, MKV, WebM, and AVI performance videos by extracting their audio locally with FFmpeg (same size/duration limits as audio).
-- Estimate measure timing using the tempo and meter selected in the Analyze dialog; notes are quantized to quarter-beat subdivisions.
+- Estimate measure timing using the tempo and meter selected in the Analyze dialog; note events are quantized to binary subdivisions or triplet grids when the timing supports them. Raw detected audio times are retained in the score data for later review.
+- Estimate audio key and spell accidentals from pitch-class profiles; the key result is an uncalibrated review hint.
 - Search recording and public archive catalogs through MusicBrainz and the Internet Archive.
 - Preview a YouTube video using its official embed and metadata endpoint.
 - Authorized YouTube links can also be downloaded or transcribed directly by **Discover** when the operator enables it (`SONORA_ENABLE_YTDLP=true`; off by default). The app requires an explicit owner/authorization confirmation and does not bypass restrictions or paid/copyright-protected content.
@@ -51,7 +53,7 @@ The Sonora account is separate from the Supabase dashboard account. Create or si
 
 Audio note scores show mean Basic Pitch model activation. This is an uncalibrated review aid, **not** a probability that a note is correct. Audiveris's MusicXML export does not supply calibrated confidence values, so sheet recognition is explicitly marked as unscored. Review recognized scores before relying on them.
 
-Polyphonic transcription is an estimate, not a guaranteed exact score. Dense ensemble mixes, overlapping instruments, reverberation, and an incorrect tempo or meter can cause missed, merged, or misaligned notes. The supplied tempo and meter determine how audio events are assigned to measures; review those settings and the resulting notes before exporting. For best results, use a clear recording with one prominent instrument.
+Polyphonic transcription is an estimate, not a guaranteed exact score. Dense ensemble mixes, overlapping instruments, reverberation, and an incorrect tempo or meter can cause missed, merged, or misaligned notes. The supplied tempo and meter determine how audio events are assigned to measures; review those settings and the resulting notes before exporting. Audio key and pitch spelling are estimated from pitch-class profiles; the key estimate is not a calibrated probability. For best results, use a clear recording with one prominent instrument.
 
 The app does not separate orchestral sources, perform harmonic verification with a generative AI, infer fingering automatically, or retrieve full copyrighted scores. Chord labels and instrument-range checks in the editor are basic rule-based helpers.
 
@@ -99,11 +101,11 @@ All settings are environment variables with conservative defaults (see `server/c
 
 ## Known limitations
 
-- Transcription is an estimate: notes are quantized to a quarter-beat grid, so triplets, 32nd notes, grace notes, and rubato may land on wrong positions. Tempo and meter are single values for the whole piece (no tempo/meter changes, ritardando, or fermatas).
-- The editor model is one flat note list: parts, staves, and voices from MusicXML imports are combined (staff 2 becomes left hand), and ties, tuplets, slurs, pedal markings, and clef changes are not preserved end to end.
-- Audio pitch spelling is always sharp-based and the key is reported as C major; there is no key detection.
-- Audiveris handles printed notation only; phone photos may need a flat, well-lit, high-resolution scan. There is no image preprocessing yet.
-- There is no automated accuracy measurement yet (evaluation harness is planned); treat every transcription as a draft to review and correct.
+- Timing quantization supports quarter-beat subdivisions and common triplet ratios when their timing is clear; unusual tuplets, rubato, tempo changes during audio, and grace-note timing may still be inaccurate. Audio transcription continues to use the tempo and meter supplied in Analyze; automatic beat, tempo, and meter detection is not implemented.
+- MusicXML part, voice, staff, tie, tuplet, ornament, key, meter, and tempo-map metadata are preserved in the version-2 score data and MusicXML round trips. The editor still presents a combined note list and does not preserve slurs, pedal markings, clef changes, or every MusicXML notation construct.
+- Audio pitches are spelled according to a heuristic major/minor key estimate. Review enharmonic spelling and the estimated key; it is not a calibrated confidence score.
+- Audiveris handles printed notation only; raster scans receive contrast normalization and modest upscaling, but are not deskewed or dewarped. Phone photos may still need a flat, well-lit, high-resolution scan.
+- Treat every transcription as a draft to review and correct; automated accuracy measurements are available in the evaluation harness, but the synthetic baseline does not represent all real-world recordings.
 - The Studio renders every measure into the DOM, so very large scores may be slow.
 - Playback uses synthesized Web Audio tones, not sampled instruments.
 

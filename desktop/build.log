@@ -1,0 +1,37 @@
+
+> sonora-desktop@1.0.0 build:win
+> electron-builder --win
+
+  • electron-builder  version=24.13.3 os=10.0.26200
+  • loaded configuration  file=package.json ("build" field)
+  • rebuilding native dependencies  dependencies=deasync@0.1.32 platform=win32 arch=x64
+  • packaging       platform=win32 arch=x64 electron=45.4.1 appOutDir=dist\win-unpacked
+  • building        target=nsis file=dist\Sonora-Setup.exe archs=x64 oneClick=false perMachine=false
+  ⨯ ENOENT: no such file or directory, scandir 'C:\Users\Samedh Bhargava\Documents\Music AI\desktop\dist\win-unpacked\resources\python\venv\Lib\site-packages\scipy\integrate\__pycache__'  failedTask=build stackTrace=Error: ENOENT: no such file or directory, scandir 'C:\Users\Samedh Bhargava\Documents\Music AI\desktop\dist\win-unpacked\resources\python\venv\Lib\site-packages\scipy\integrate\__pycache__'
+    at readdir (node:internal/fs/promises:1661:18)
+    at dirSize (C:\Users\Samedh Bhargava\Documents\Music AI\desktop\node_modules\builder-util\src\fs.ts:313:19)
+    at C:\Users\Samedh Bhargava\Documents\Music AI\desktop\node_modules\builder-util\src\fs.ts:319:14
+    at async Promise.all (index 0)
+    at dirSize (C:\Users\Samedh Bhargava\Documents\Music AI\desktop\node_modules\builder-util\src\fs.ts:330:11)
+    at C:\Users\Samedh Bhargava\Documents\Music AI\desktop\node_modules\builder-util\src\fs.ts:319:14
+    at async Promise.all (index 0)
+    at dirSize (C:\Users\Samedh Bhargava\Documents\Music AI\desktop\node_modules\builder-util\src\fs.ts:330:11)
+    at C:\Users\Samedh Bhargava\Documents\Music AI\desktop\node_modules\builder-util\src\fs.ts:319:14
+    at async Promise.all (index 0)
+    at dirSize (C:\Users\Samedh Bhargava\Documents\Music AI\desktop\node_modules\builder-util\src\fs.ts:330:11)
+    at C:\Users\Samedh Bhargava\Documents\Music AI\desktop\node_modules\builder-util\src\fs.ts:319:14
+    at async Promise.all (index 0)
+    at dirSize (C:\Users\Samedh Bhargava\Documents\Music AI\desktop\node_modules\builder-util\src\fs.ts:330:11)
+    at C:\Users\Samedh Bhargava\Documents\Music AI\desktop\node_modules\builder-util\src\fs.ts:319:14
+    at async Promise.all (index 0)
+From previous event:
+    at processImmediate (node:internal/timers:574:21)
+From previous event:
+    at NsisTarget.buildInstaller (C:\Users\Samedh Bhargava\Documents\Music AI\desktop\node_modules\app-builder-lib\src\targets\nsis\NsisTarget.ts:236:29)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at NsisTarget.finishBuild (C:\Users\Samedh Bhargava\Documents\Music AI\desktop\node_modules\app-builder-lib\src\targets\nsis\NsisTarget.ts:138:9)
+    at Packager.doBuild (C:\Users\Samedh Bhargava\Documents\Music AI\desktop\node_modules\app-builder-lib\src\packager.ts:464:7)
+    at executeFinally (C:\Users\Samedh Bhargava\Documents\Music AI\desktop\node_modules\builder-util\src\promise.ts:12:14)
+    at Packager._build (C:\Users\Samedh Bhargava\Documents\Music AI\desktop\node_modules\app-builder-lib\src\packager.ts:379:31)
+    at Packager.build (C:\Users\Samedh Bhargava\Documents\Music AI\desktop\node_modules\app-builder-lib\src\packager.ts:340:12)
+    at executeFinally (C:\Users\Samedh Bhargava\Documents\Music AI\desktop\node_modules\builder-util\src\promise.ts:12:14)

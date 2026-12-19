@@ -133,9 +133,10 @@ def _production_import_events(score: dict[str, Any]) -> list[dict[str, Any]]:
                 "measure": int(note.get("measure", 1)),
                 "beat": float(note.get("beat", 0)),
                 "duration": float(note.get("duration", 0)),
-                "staff": "2" if note.get("hand") == "L" else "1",
-                "voice": None,
-                "tuplet": None,
+                "staff": str(note.get("staffNumber") or ("2" if note.get("hand") == "L" else "1")),
+                "voice": note.get("voice"),
+                "part": note.get("part"),
+                "tuplet": note.get("tuplet"),
                 "ornament": note.get("ornament") or None,
             }
         )
@@ -192,6 +193,16 @@ def score_musicxml_case(case: dict[str, Any], case_dir: Path) -> dict[str, Any]:
     predicted = _production_import_events(score)
     reference = truth["notes"]
     result = match_score_events(reference, predicted)
+    voice_pairs = [(ri, pi) for ri, pi in result.matched_pairs if reference[ri].get("voice") is not None]
+    part_pairs = [(ri, pi) for ri, pi in result.matched_pairs if reference[ri].get("part") is not None]
+    voice_preservation = (
+        sum(str(reference[ri]["voice"]) == str(predicted[pi].get("voice")) for ri, pi in voice_pairs) / len(voice_pairs)
+        if voice_pairs else 1.0
+    )
+    part_preservation = (
+        sum(str(reference[ri]["part"]) == str(predicted[pi].get("part")) for ri, pi in part_pairs) / len(part_pairs)
+        if part_pairs else 1.0
+    )
     return {
         "name": case["name"],
         "kind": "musicxml",
@@ -205,10 +216,10 @@ def score_musicxml_case(case: dict[str, Any], case_dir: Path) -> dict[str, Any]:
         "tuplet": tuplet_recall(reference, predicted),
         "ornaments": ornament_recall(reference, predicted),
         "staffPreservation": round(staff_preservation(reference, predicted, result.matched_pairs), 4),
-        "voicePreservation": 0.0 if any(n.get("voice") not in (None, "1") for n in reference) else 1.0,
+        "voicePreservation": round(voice_preservation, 4),
         "keyMatch": score.get("key") == truth.get("key"),
         "meterMatch": score.get("meter") == truth.get("meter"),
-        "partsPreserved": len({n.get("part") for n in reference}) <= 1,
+        "partsPreservation": round(part_preservation, 4),
     }
 
 
@@ -317,6 +328,7 @@ def aggregate(results: list[dict[str, Any]]) -> dict[str, Any]:
         "okCases": len(ok),
         "unavailableCases": sum(1 for r in results if r.get("status") == "unavailable"),
         "errorCases": sum(1 for r in results if r.get("status") == "error"),
+        "meanAudioKeyMatch": _mean_of(by_kind.get("audio", []), ["keyMatch"]),
         "meanOnsetF1": mean(["onset", "f1"]),
         "meanOffsetF1": mean(["offset", "f1"]),
         "meanScoreF1": mean(["scoreMatch", "f1"]),
@@ -361,6 +373,7 @@ def render_markdown(report: dict[str, Any]) -> str:
     ]
     agg = report.get("aggregate", {})
     for key, label in [
+        ("meanAudioKeyMatch", "Mean audio key match"),
         ("meanOnsetF1", "Mean audio onset F1"),
         ("meanOffsetF1", "Mean audio offset F1"),
         ("meanScoreF1", "Mean MusicXML score F1"),
@@ -418,7 +431,7 @@ def render_html(report: dict[str, Any]) -> str:
 </head><body>
 <h1>Sonora evaluation report</h1>
 <p>Suite <b>{report.get('suite', '')}</b> · generated {report.get('generatedAt', '')}</p>
-<p>Mean onset F1: <b>{agg.get('meanOnsetF1', '—')}</b> · Mean score F1: <b>{agg.get('meanScoreF1', '—')}</b> ·
+<p>Mean audio key match: <b>{agg.get('meanAudioKeyMatch', '—')}</b> · Mean onset F1: <b>{agg.get('meanOnsetF1', '—')}</b> · Mean score F1: <b>{agg.get('meanScoreF1', '—')}</b> ·
 Mean rhythm score: <b>{agg.get('meanRhythmScore', '—')}</b> · Tuplet recall: <b>{agg.get('meanTupletRecall', '—')}</b> ·
 Ornament recall: <b>{agg.get('meanOrnamentRecall', '—')}</b></p>
 <table><thead><tr><th>Case</th><th>Kind</th><th>Status</th><th>Onset F1</th><th>Score F1</th><th>Rhythm</th><th>Ref notes</th><th>Pred notes</th></tr></thead>
@@ -432,7 +445,7 @@ def compare_reports(current: dict[str, Any], baseline: dict[str, Any]) -> list[d
     cur_agg = current.get("aggregate", {})
     base_agg = baseline.get("aggregate", {})
     for key in (
-        "meanOnsetF1", "meanOffsetF1", "meanScoreF1", "meanRhythmScore",
+        "meanAudioKeyMatch", "meanOnsetF1", "meanOffsetF1", "meanScoreF1", "meanRhythmScore",
         "meanTupletRecall", "meanOrnamentRecall", "meanStaffPreservation",
     ):
         cur, base = cur_agg.get(key), base_agg.get(key)

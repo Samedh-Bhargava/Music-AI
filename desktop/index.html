@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f7f4">
   <meta name="description" content="Create, edit, play, and export music scores in your browser.">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="static/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Sonora">
   <title>Sonora — Music score studio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="static/app.css">
+  <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
   <div class="app">
@@ -94,17 +94,26 @@
   <dialog id="analysis-dialog">
     <div class="dialog-head"><h2>Analyze with local AI</h2><button class="icon-button" type="button" data-action="close-dialog" aria-label="Close">×</button></div>
     <div class="dialog-body">
-      <p class="dialog-help">Choose one clear file, confirm the tempo and time signature, then let Sonora prepare an editable score. Results may need small corrections; you can review, edit, transpose, play, and export every detected note.</p>
+      <div class="analysis-intro">
+        <p class="dialog-help">Turn a score page, PDF, MusicXML file, or a recording into an editable, playable score ? with articulation, fingering, dynamics, and hold marks where the music provides them. Dense passages show separate voice stems, spaced chord seconds, beams, ties, tuplets, and ledger lines when that notation data is available. Review recognition results before exporting.</p>
+        <div class="analysis-steps" aria-label="How analysis works">
+          <span class="analysis-step"><b>1</b> Choose input</span>
+          <span class="analysis-step"><b>2</b> Confirm tempo &amp; meter</span>
+          <span class="analysis-step"><b>3</b> Review the score</span>
+          <span class="analysis-step"><b>4</b> Edit &amp; export</span>
+        </div>
+      </div>
       <section class="analysis-section">
         <h3>Choose input and settings</h3>
-        <label class="file-label"><span id="analysis-file-label">Choose score image or PDF</span><input id="analysis-file" type="file" accept="image/*,.pdf"></label>
+        <label class="file-label"><span id="analysis-file-label">Choose score image, PDF, or MusicXML</span><input id="analysis-file" type="file" accept="image/*,.pdf,.xml,.musicxml"></label>
         <div class="analysis-settings">
           <label>Input type<select id="analysis-kind"><option value="score">Sheet image / PDF</option><option value="audio">Audio recording</option><option value="video">Video performance</option></select></label>
           <label>Tempo · BPM<input id="analysis-tempo" type="number" min="1" value="120"></label>
           <label>Time signature<select id="analysis-meter"><option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option><option>5/4</option><option>7/8</option></select></label>
+          <label><input id="analysis-auto-detect" type="checkbox"> Auto-detect tempo and meter from the recording</label>
           <label>Instrument<select id="analysis-instrument"><option>Piano</option><option>Guitar</option><option>Violin</option><option>Flute</option><option>Other</option></select></label>
         </div>
-        <button class="button primary" type="button" data-action="run-analysis">Recognize score</button>
+        <button class="button primary" type="button" data-action="run-analysis">Analyze score</button>
         <div class="analysis-progress" id="analysis-progress" hidden>
           <div class="job-progress-track" role="progressbar" aria-label="Analysis progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
             <span id="analysis-progress-bar"></span>
@@ -132,16 +141,18 @@
   <dialog id="export-dialog">
     <div class="dialog-head"><h2>Export your score</h2><button class="icon-button" type="button" data-action="close-dialog" aria-label="Close">×</button></div>
     <div class="dialog-body">
-      <p class="dialog-help">Choose an interoperable file format. MIDI and MusicXML preserve note pitches, measures, timing, dynamics, and score settings.</p>
+      <p class="dialog-help">Download a print-ready score sheet, or choose an editable format. MusicXML preserves notation data for score editors; MIDI preserves note pitches and timing.</p>
+      <button class="button primary" type="button" data-action="export-score-sheet">Download score sheet (.svg)</button>
       <button class="button" type="button" data-action="export-musicxml">Download MusicXML (.musicxml)</button>
       <button class="button" type="button" data-action="export-midi">Download MIDI (.mid)</button>
       <button class="button" type="button" data-action="export-json">Download Sonora backup (.json)</button>
-      <button class="button" type="button" data-action="print">Print / Save as PDF</button>
+      <button class="button" type="button" data-action="print">Print score / Save as PDF</button>
       <div class="error-text" id="export-error" role="status"></div>
     </div>
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-  <script src="static/site.js" defer></script>
-  <script src="static/app.js" defer></script>
+  <script src="/static/site.js" defer></script>
+  <script src="/static/notation.js" defer></script>
+  <script src="/static/app.js" defer></script>
 </body>
 </html>

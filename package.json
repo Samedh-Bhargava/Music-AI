@@ -4,7 +4,7 @@
   "description": "Sonora is a score editor with optional local AI processing and opt-in Supabase accounts for cloud score sync.",
   "main": "sw.js",
   "scripts": {
-    "test": "python -m unittest discover -s server -p \"test_*.py\" && python -m unittest discover -s eval -p \"test_*.py\"",
+    "test": "node --test static/test-notation.js && python -m unittest discover -s server -p \"test_*.py\" && python -m unittest discover -s eval -p \"test_*.py\"",
     "test:server": "python -m unittest server.test_main server.test_phase1 server.test_rls",
     "eval": "python -m eval run --suite starter",
     "eval:baseline": "python -m eval run --suite starter --compare eval/reports/baseline-2026-12-08/report.json --fail-under 0.05"

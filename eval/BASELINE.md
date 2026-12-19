@@ -1,6 +1,7 @@
 # Baseline evaluation — current system (2026-12-09)
 
-Recorded before any transcription-quality changes (Phase 2). Regenerate with:
+Recorded before any transcription-quality changes (Phase 2). Keep this report as
+the regression comparison point; Phase 3 results are recorded below.
 
 ```powershell
 desktop\python\dist\venv\Scripts\python.exe -m eval run --suite starter --out eval/reports/baseline-2026-12-08
@@ -23,6 +24,7 @@ python -m eval run --suite starter` for those numbers.
 | Mean tuplet recall | 0.875 |
 | Mean ornament recall | 0.875 |
 | Mean staff preservation | 1.0 |
+| Mean audio key match | Not tracked |
 
 Full machine-readable report: `eval/reports/baseline-2026-12-08/report.json`
 (mir_eval cross-checks agree with the harness metrics to 4 decimal places).
@@ -37,8 +39,8 @@ Full machine-readable report: `eval/reports/baseline-2026-12-08/report.json`
 | `six-eight` (audio) | onset F1 1.0 | Correct when the user supplies the right meter (A2: meter is user-typed). |
 | `waltz-three-quarter` (audio) | onset F1 0.86, rhythm 1.0 | One spurious note; positions otherwise exact. |
 | `ornaments` (MusicXML import) | pitch F1 1.0, **ornament recall 0.0** | **A6 confirmed.** Production parser drops trills/mordents/grace notes entirely. |
-| `two-voice` (MusicXML import) | pitch F1 1.0, **voice preservation 0.0** | **A3/A9 confirmed.** Both voices merge into one list; voice identity lost. |
-| `key-change` (MusicXML import) | pitch F1 1.0, key match ✓ | Pitches/positions survive; score-level key reflects the last signature (per-note key changes are not modelled — Phase 3). |
+| `two-voice` (MusicXML import) | pitch F1 1.0, **voice preservation 0.0** | **A3/A9 confirmed at baseline.** The editor previously lost voice identity. |
+| `key-change` (MusicXML import) | pitch F1 1.0, key match ✓ | Baseline importer retained only a final score-level key. |
 | `*-photo` (OMR) | unavailable (no Audiveris locally) | Run in Docker; synthetic pages are in `eval/cases/*.png`. |
 
 ## Caveats
@@ -71,3 +73,27 @@ grand staff is not recognised at all, and noteheads more than a space outside
 a single treble staff need ledger lines. Improving them is renderer work
 (`eval/generate_page.py`), so treat this section as the "before" for any
 page-rendering change and re-measure after.
+
+## Phase 3 checkpoint (2026-12-09)
+
+The schema-v2 importer now retains part, voice, staff, tie, tuplet, ornament,
+key, meter, and tempo-map data. Audio uses key-aware enharmonic spelling and a
+triplet-aware quantizer. MusicXML accuracy remains unchanged while voice,
+part, tuplet, and ornament fidelity improve; audio onset/offset scores improve
+on the starter suite. The key estimate is a pitch-profile heuristic and must
+be reviewed, especially on short or harmonically sparse recordings.
+
+| Metric | Phase 2 baseline | Phase 3 |
+|---|---:|---:|
+| Mean audio onset F1 | 0.8059 | 0.9202 |
+| Mean audio offset F1 | 0.7488 | 0.8916 |
+| Mean MusicXML score F1 | 1.0 | 1.0 |
+| Mean rhythm (exact-measure) score | 0.75 | 0.75 |
+| Mean tuplet recall | 0.875 | 0.9375 |
+| Mean ornament recall | 0.875 | 1.0 |
+| Mean staff preservation | 1.0 | 1.0 |
+| Mean audio key match | Not tracked | 0.75 |
+
+The comparison gate passes at `--fail-under 0.05`. OMR remains unavailable
+outside Docker when Audiveris is not installed; it is not counted as an error.
+See `eval/reports/phase3-2026-12-09/report.json` for the full checkpoint.
