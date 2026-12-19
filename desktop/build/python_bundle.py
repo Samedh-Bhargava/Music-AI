@@ -42,9 +42,11 @@ def create_python_bundle():
         print("uv not found, installing...")
         run_cmd([sys.executable, '-m', 'pip', 'install', 'uv'])
 
-    # Create virtual environment using uv
+    # Create virtual environment using uv. Python 3.12 is used because
+    # Basic Pitch 0.4.0 does not install TensorFlow on Python 3.13, and its
+    # ONNX model path runs on Python 3.12 without TensorFlow.
     venv_dir = PYTHON_DIST_DIR / 'venv'
-    run_cmd(['uv', 'venv', str(venv_dir), '--python', '3.13'])
+    run_cmd(['uv', 'venv', str(venv_dir), '--python', '3.12', '--seed'])
 
     # Determine python executable
     if platform.system() == 'Windows':
@@ -63,19 +65,28 @@ def create_python_bundle():
         'httpx==0.28.1',
         'defusedxml==0.7.1',
         'numpy==1.26.4',
-        'basic-pitch==0.4.0',
         'Pillow==13.0.0',
         'pypdf==7.3.1',
         'yt-dlp==2026.12.6',
+        'setuptools<81',
     ]
 
     print("Installing core dependencies...")
     run_cmd([str(pip_exe), 'install', '--no-cache-dir'] + core_deps)
 
-    # Install additional dependencies for audio processing
+    # Basic Pitch is installed without TensorFlow so the app uses its bundled
+    # ONNX model through onnxruntime. This works on Python 3.12 on every OS.
+    run_cmd([str(pip_exe), 'install', '--no-cache-dir', '--no-deps', 'basic-pitch==0.4.0'])
     audio_deps = [
+        'onnxruntime>=1.18,<2',
         'librosa==0.10.2',
+        'mir_eval',
+        'pretty_midi',
+        'resampy<0.4.3',
+        'scikit-learn',
+        'scipy',
         'soundfile==0.12.1',
+        'typing-extensions',
     ]
     run_cmd([str(pip_exe), 'install', '--no-cache-dir'] + audio_deps)
 

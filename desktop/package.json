@@ -4,13 +4,13 @@
   "description": "Sonora - Music score studio desktop app",
   "main": "electron/main.js",
   "scripts": {
-    "dev": "electron .",
-    "build": "electron-builder",
-    "build:win": "electron-builder --win",
-    "build:mac": "electron-builder --mac",
-    "build:linux": "electron-builder --linux",
-    "build:python": "python build/python_bundle.py",
-    "postinstall": "npm run build:python"
+    "sync:web": "node build/sync_web.js",
+    "dev": "npm run sync:web && electron .",
+    "build": "npm run sync:web && electron-builder",
+    "build:win": "npm run sync:web && electron-builder --win",
+    "build:mac": "npm run sync:web && electron-builder --mac",
+    "build:linux": "npm run sync:web && electron-builder --linux",
+    "build:python": "python build/python_bundle.py"
   },
   "author": "Samedh Bhargava",
   "license": "MIT",
@@ -158,7 +158,7 @@
       "maintainer": "Samedh Bhargava"
     },
     "appImage": {
-      "artifactName": "sonora-${version}-${arch}.AppImage"
+      "artifactName": "Sonora-Linux.${ext}"
     },
     "compression": "maximum",
     "generateUpdatesFilesForAllChannels": false

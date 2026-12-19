@@ -1,10 +1,17 @@
-const fs = require('fs');
 const { app, BrowserWindow, ipcMain, Menu, shell, dialog } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const { spawn } = require('child_process');
 const net = require('net');
+const http = require('http');
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
+let mainWindow = null;
+let pythonProcess = null;
+let pythonPort = 0;
+const isDev = !app.isPackaged;
+const isMac = process.platform === 'darwin';
 
 function findFreePort() {
   return new Promise((resolve) => {
@@ -12,86 +19,118 @@ function findFreePort() {
     server.unref();
     server.on('error', () => resolve(8000));
     server.listen(0, '127.0.0.1', () => {
-      const port = server.address().port;
+      const { port } = server.address();
       server.close(() => resolve(port));
     });
   });
 }
 
-let mainWindow = null;
-let pythonProcess = null;
-let pythonPort = 0;
-const isDev = process.env.NODE_ENV === 'development';
-const isMac = process.platform === 'darwin';
+function bundledPython() {
+  const base = isDev
+    ? path.join(__dirname, '..', 'python', 'dist')
+    : path.join(process.resourcesPath, 'python');
+  return process.platform === 'win32'
+    ? path.join(base, 'venv', 'Scripts', 'python.exe')
+    : path.join(base, 'venv', 'bin', 'python');
+}
 
 function getPythonExecutable() {
-  if (isDev) {
-    return path.join(__dirname, '..', 'python', 'dist', 'venv', 'Scripts', 'python.exe');
-  }
-  const basePath = path.join(process.resourcesPath, 'python');
-  if (process.platform === 'win32') {
-    return path.join(basePath, 'venv', 'Scripts', 'python.exe');
-  }
-  return path.join(basePath, 'venv', 'bin', 'python');
+  const configured = process.env.SONORA_PYTHON;
+  if (configured && fs.existsSync(configured)) return configured;
+  const bundled = bundledPython();
+  if (fs.existsSync(bundled)) return bundled;
+  return process.platform === 'win32' ? 'python' : 'python3';
 }
 
 function getServerScript() {
-  if (isDev) {
-    return path.join(__dirname, '..', '..', 'server', 'main.py');
-  }
-  return path.join(process.resourcesPath, 'server', 'main.py');
+  return isDev
+    ? path.join(__dirname, '..', '..', 'server', 'main.py')
+    : path.join(process.resourcesPath, 'server', 'main.py');
 }
 
 function getProjectRoot() {
-  if (isDev) {
-    return path.join(__dirname, '..', '..');
-  }
-  return process.resourcesPath;
+  return isDev ? path.join(__dirname, '..', '..') : process.resourcesPath;
+}
+
+function serverEnvironment(projectRoot) {
+  const resources = isDev
+    ? path.join(__dirname, '..', 'python', 'dist')
+    : path.join(process.resourcesPath, 'python');
+  const env = {
+    ...process.env,
+    PYTHONUNBUFFERED: '1',
+    PYTHONIOENCODING: 'utf-8',
+    PYTHONPATH: path.join(projectRoot, 'server'),
+    SONORA_ENABLE_YTDLP: process.env.SONORA_ENABLE_YTDLP || 'true',
+  };
+  const audiveris = path.join(resources, 'audiveris', 'bin', process.platform === 'win32' ? 'Audiveris.bat' : 'Audiveris');
+  if (fs.existsSync(audiveris)) env.AUDIVERIS_BIN = audiveris;
+  const tessdata = path.join(resources, 'tessdata');
+  if (fs.existsSync(tessdata)) env.TESSDATA_PREFIX = tessdata;
+  const bundledBin = process.platform === 'win32'
+    ? path.join(resources, 'venv', 'Scripts')
+    : path.join(resources, 'venv', 'bin');
+  env.PATH = `${bundledBin}${path.delimiter}${env.PATH || ''}`;
+  return env;
+}
+
+function waitForServer(port, timeoutMs = 45000) {
+  const started = Date.now();
+  return new Promise((resolve, reject) => {
+    const check = () => {
+      if (!pythonProcess) {
+        reject(new Error('The local music server stopped before it became ready.'));
+        return;
+      }
+      const request = http.get({ host: '127.0.0.1', port, path: '/api/health', timeout: 1500 }, (response) => {
+        response.resume();
+        if (response.statusCode === 200) resolve(port);
+        else retry();
+      });
+      request.on('timeout', () => request.destroy());
+      request.on('error', retry);
+    };
+    const retry = () => {
+      if (Date.now() - started > timeoutMs) reject(new Error('The local music server did not start in time.'));
+      else setTimeout(check, 250);
+    };
+    check();
+  });
 }
 
 async function startPythonServer() {
   const pythonExe = getPythonExecutable();
   const serverScript = getServerScript();
   const projectRoot = getProjectRoot();
+  const port = await findFreePort();
+  const args = [serverScript, '--port', String(port), '--host', '127.0.0.1', '--desktop', '--root', projectRoot];
+  let recentLog = '';
 
-  const port = await findFreePort() || 8000;
+  pythonProcess = spawn(pythonExe, args, { env: serverEnvironment(projectRoot), stdio: ['ignore', 'pipe', 'pipe'] });
 
-  const args = [serverScript, '--port', port.toString(), '--host', '127.0.0.1', '--desktop', '--root', projectRoot];
-
-  pythonProcess = spawn(pythonExe, args, {
-    env: {
-      ...process.env,
-      PYTHONPATH: path.join(projectRoot, 'server'),
-      AUDIVERIS_BIN: path.join(process.resourcesPath, 'python', 'dist', 'audiveris', 'bin', 'Audiveris'),
-      TESSDATA_PREFIX: path.join(process.resourcesPath, 'python', 'dist', 'tessdata'),
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
+  const record = (data) => {
+    const text = data.toString();
+    recentLog = (recentLog + text).slice(-4000);
+    console.log('[Sonora server]', text.trimEnd());
+  };
+  pythonProcess.stdout?.on('data', record);
+  pythonProcess.stderr?.on('data', record);
+  pythonProcess.on('error', (error) => {
+    console.error('Failed to start the local server:', error);
   });
-
-  pythonProcess.stdout?.on('data', (data) => {
-    const output = data.toString();
-    console.log('[Python]', output);
-    if (output.includes('Uvicorn running on') || output.includes('Application startup complete') || output.includes('uvicorn')) {
-      pythonPort = port;
-    }
-  });
-
-  pythonProcess.stderr?.on('data', (data) => {
-    const output = data.toString();
-    console.error('[Python Error]', output);
-    if (output.includes('Uvicorn running on') || output.includes('Application startup complete') || output.includes('uvicorn')) {
-      pythonPort = port;
-    }
-  });
-
-  pythonProcess.on('error', (err) => {
-    console.error('Failed to start Python:', err);
-  });
-
   pythonProcess.on('exit', (code) => {
-    console.log('Python process exited with code:', code);
+    console.log('Local server exited with code:', code);
     pythonProcess = null;
   });
+
+  try {
+    await waitForServer(port);
+  } catch (error) {
+    const detail = recentLog.trim();
+    throw new Error(detail ? `${error.message}\n\n${detail}` : error.message);
+  }
+  pythonPort = port;
+  return port;
 }
 
 function stopPythonServer() {
@@ -102,20 +141,83 @@ function stopPythonServer() {
   }
 }
 
-async function createWindow() {
-  try {
-    await startPythonServer();
-    console.log('Python server started on port:', pythonPort);
-  } catch (err) {
-    console.error('Failed to start Python server:', err);
+function createMenu() {
+  const template = [
+    {
+      label: 'File',
+      submenu: [
+        { label: 'New Score', accelerator: 'CmdOrCtrl+N', click: () => mainWindow?.webContents.send('menu-action', 'new-score') },
+        { label: 'Open Score...', accelerator: 'CmdOrCtrl+O', click: () => mainWindow?.webContents.send('menu-action', 'open-score') },
+        { type: 'separator' },
+        isMac ? { role: 'close' } : { role: 'quit' },
+      ],
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' }, { role: 'redo' }, { type: 'separator' },
+        { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' },
+      ],
+    },
+    {
+      label: 'View',
+      submenu: [
+        { role: 'reload' }, { role: 'forceReload' }, { role: 'toggleDevTools' }, { type: 'separator' },
+        { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' },
+      ],
+    },
+    {
+      label: 'Window',
+      submenu: [
+        { role: 'minimize' }, { role: 'zoom' },
+        ...(isMac ? [{ type: 'separator' }, { role: 'front' }, { type: 'separator' }, { role: 'window' }] : [{ role: 'close' }]),
+      ],
+    },
+    {
+      label: 'Help',
+      submenu: [
+        { label: 'Learn More', click: () => shell.openExternal('https://github.com/Samedh-Bhargava/Music-AI') },
+        { label: 'Report Issue', click: () => shell.openExternal('https://github.com/Samedh-Bhargava/Music-AI/issues') },
+        { type: 'separator' },
+        {
+          label: 'About Sonora',
+          click: () => dialog.showMessageBox(mainWindow, {
+            type: 'info',
+            title: 'About Sonora',
+            message: 'Sonora — Music Score Studio',
+            detail: `Version ${app.getVersion()}\nA local music workspace for scores, recordings, and practice.\n\nBuilt with Electron, FastAPI, and Spotify Basic Pitch.`,
+            buttons: ['OK'],
+          }),
+        },
+      ],
+    },
+  ];
+  if (isMac) {
+    template.unshift({
+      label: app.name,
+      submenu: [
+        { role: 'about' }, { type: 'separator' }, { role: 'services' }, { type: 'separator' },
+        { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' },
+      ],
+    });
   }
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
 
+function showStartupError(message) {
+  const safe = String(message).replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
+  const html = `<!doctype html><meta charset="utf-8"><body style="font-family:system-ui,sans-serif;background:#f5f7f4;color:#1d2925;padding:40px"><h1>Sonora could not start the local music server</h1><p>Check that the bundled Python runtime is installed. You can also set <code>SONORA_PYTHON</code> to a working Python executable.</p><pre style="white-space:pre-wrap;background:#fff;padding:16px;border:1px solid #dde5dd;border-radius:8px">${safe}</pre></body>`;
+  return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+}
+
+async function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
     minWidth: 1000,
     minHeight: 700,
     title: 'Sonora — Music Score Studio',
+    icon: path.join(__dirname, '..', 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -126,198 +228,47 @@ async function createWindow() {
     backgroundColor: '#f5f7f4',
   });
 
-  const landingPath = isDev
-    ? path.join(__dirname, '..', '..', 'landing.html')
-    : path.join(process.resourcesPath, 'landing.html');
-
-  await mainWindow.loadFile(landingPath);
-  mainWindow.webContents.setAudioMuted(false);
-  mainWindow.show();
-
-  mainWindow.on('closed', () => {
-    mainWindow = null;
-  });
-
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
     return { action: 'deny' };
   });
-
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (url.startsWith(`http://127.0.0.1:${pythonPort}/`)) return;
+    event.preventDefault();
+    shell.openExternal(url);
+  });
+  mainWindow.on('closed', () => { mainWindow = null; });
   createMenu();
-}
 
-function createMenu() {
-  const template = [
-    {
-      label: 'File',
-      submenu: [
-        {
-          label: 'New Score',
-          accelerator: 'CmdOrCtrl+N',
-          click: () => mainWindow?.webContents.send('menu-action', 'new-score'),
-        },
-        {
-          label: 'Open Score...',
-          accelerator: 'CmdOrCtrl+O',
-          click: () => mainWindow?.webContents.send('menu-action', 'open-score'),
-        },
-        { type: 'separator' },
-        isMac ? { role: 'close' } : { role: 'quit' },
-      ],
-    },
-    {
-      label: 'Edit',
-      submenu: [
-        { role: 'undo' },
-        { role: 'redo' },
-        { type: 'separator' },
-        { role: 'cut' },
-        { role: 'copy' },
-        { role: 'paste' },
-        { role: 'selectAll' },
-      ],
-    },
-    {
-      label: 'View',
-      submenu: [
-        { role: 'reload' },
-        { role: 'forceReload' },
-        { role: 'toggleDevTools' },
-        { type: 'separator' },
-        { role: 'resetZoom' },
-        { role: 'zoomIn' },
-        { role: 'zoomOut' },
-        { type: 'separator' },
-        { role: 'togglefullscreen' },
-      ],
-    },
-    {
-      label: 'Window',
-      submenu: [
-        { role: 'minimize' },
-        { role: 'zoom' },
-        ...(isMac ? [
-          { type: 'separator' },
-          { role: 'front' },
-          { type: 'separator' },
-          { role: 'window' },
-        ] : [
-          { role: 'close' },
-        ]),
-      ],
-    },
-    {
-      label: 'Help',
-      submenu: [
-        {
-          label: 'Learn More',
-          click: () => shell.openExternal('https://github.com/sonora'),
-        },
-        {
-          label: 'Report Issue',
-          click: () => shell.openExternal('https://github.com/sonora/issues'),
-        },
-        { type: 'separator' },
-        {
-          label: 'About Sonora',
-          click: () => dialog.showMessageBox(mainWindow, {
-            type: 'info',
-            title: 'About Sonora',
-            message: 'Sonora — Music Score Studio',
-            detail: 'Version 1.0.0\nA local music workspace for scores, recordings, and practice.\n\nBuilt with Electron, FastAPI, and Spotify Basic Pitch.',
-            buttons: ['OK'],
-          }),
-        },
-      ],
-    },
-  ];
-
-  if (isMac) {
-    template.unshift({
-      label: app.name,
-      submenu: [
-        { role: 'about' },
-        { type: 'separator' },
-        { role: 'services' },
-        { type: 'separator' },
-        { role: 'hide' },
-        { role: 'hideOthers' },
-        { type: 'separator' },
-        { role: 'unhide' },
-        { type: 'separator' },
-        { role: 'quit' },
-      ],
-    });
+  try {
+    const port = await startPythonServer();
+    await mainWindow.loadURL(`http://127.0.0.1:${port}/studio`);
+  } catch (error) {
+    console.error('Startup error:', error);
+    await mainWindow.loadURL(showStartupError(error.message));
   }
-
-  const menu = Menu.buildFromTemplate(template);
-  Menu.setApplicationMenu(menu);
+  mainWindow.show();
 }
 
 ipcMain.handle('get-python-port', () => pythonPort);
+ipcMain.handle('show-open-dialog', async (event, options) => mainWindow ? dialog.showOpenDialog(mainWindow, options) : { canceled: true, filePaths: [] });
+ipcMain.handle('show-save-dialog', async (event, options) => mainWindow ? dialog.showSaveDialog(mainWindow, options) : { canceled: true, filePath: undefined });
+ipcMain.handle('read-file', async (event, filePath) => fs.promises.readFile(filePath, 'utf-8'));
+ipcMain.handle('write-file', async (event, filePath, content) => fs.promises.writeFile(filePath, content, 'utf-8'));
+ipcMain.handle('show-message-box', async (event, options) => mainWindow ? dialog.showMessageBox(mainWindow, options) : { response: 0 });
+ipcMain.handle('open-external', async (event, url) => shell.openExternal(url));
+ipcMain.on('menu-action', (event, action) => mainWindow?.webContents.send('menu-action', action));
 
-ipcMain.handle('show-open-dialog', async (event, options) => {
-  if (!mainWindow) return { canceled: true, filePaths: [] };
-  return dialog.showOpenDialog(mainWindow, options);
-});
+app.whenReady().then(createWindow);
+app.on('window-all-closed', () => { stopPythonServer(); if (!isMac) app.quit(); });
+app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+app.on('before-quit', stopPythonServer);
 
-ipcMain.handle('show-save-dialog', async (event, options) => {
-  if (!mainWindow) return { canceled: true, filePath: undefined };
-  return dialog.showSaveDialog(mainWindow, options);
-});
-
-ipcMain.handle('read-file', async (event, filePath) => {
-  const fs = require('fs').promises;
-  return fs.readFile(filePath, 'utf-8');
-});
-
-ipcMain.handle('write-file', async (event, filePath, content) => {
-  const fs = require('fs').promises;
-  return fs.writeFile(filePath, content, 'utf-8');
-});
-
-ipcMain.handle('show-message-box', async (event, options) => {
-  if (!mainWindow) return { response: 0 };
-  return dialog.showMessageBox(mainWindow, options);
-});
-
-ipcMain.handle('open-external', async (event, url) => {
-  return shell.openExternal(url);
-});
-
-ipcMain.on('menu-action', (event, action) => {
-  mainWindow?.webContents.send('menu-action', action);
-});
-
-app.whenReady().then(async () => {
-  await createWindow();
-});
-
-app.on('window-all-closed', () => {
-  stopPythonServer();
-  if (!isMac) app.quit();
-});
-
-app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0) createWindow();
-});
-
-app.on('before-quit', () => {
-  stopPythonServer();
-});
-
-// Security: Prevent new window creation
 app.on('web-contents-created', (event, contents) => {
   contents.on('new-window', (event, navigationUrl) => {
     event.preventDefault();
     shell.openExternal(navigationUrl);
   });
 });
-
-process.on('uncaughtException', (err) => {
-  console.error('UNCAUGHT EXCEPTION:', err);
-});
-
-process.on('unhandledRejection', (reason) => {
-  console.error('UNHANDLED REJECTION:', reason);
-});
+process.on('uncaughtException', (error) => console.error('UNCAUGHT EXCEPTION:', error));
+process.on('unhandledRejection', (reason) => console.error('UNHANDLED REJECTION:', reason));

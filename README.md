@@ -14,6 +14,19 @@ The first build downloads Python dependencies, the Basic Pitch model package, an
 
 Open `index.html` directly if you only need the score editor. The analysis server address is not user-configurable; when served by Docker or a hosted deployment, the app connects to that same server.
 
+## Desktop app
+
+The Electron desktop app in `desktop/` serves the same website and starts the local Python server inside the app window. It loads the studio from the local server, so fonts, service worker assets, and API calls work the same way as the web version.
+
+```bash
+cd desktop
+npm install --ignore-scripts
+npm run build:python   # optional: bundles a local Python runtime for audio and server features
+npm run build:linux    # or build:win / build:mac on that operating system
+```
+
+`npm run sync:web` copies the current `index.html`, `landing.html`, `sw.js`, `static/`, and `server/` into `desktop/`. The build scripts run this sync step first, so the desktop package always uses the current website. Installers are written to `desktop/dist/`. Set `SONORA_PYTHON` to use a specific Python executable when running the app without a bundled runtime.
+
 Run the backend tests with `python -m unittest discover -s server -p "test_*.py"` (or `npm test`). Analysis runs as background jobs: `POST /api/jobs` returns a job id immediately, `GET /api/jobs/{id}` reports stage/percent/ETA/result, and `POST /api/jobs/{id}/cancel` cancels queued work.
 
 ## Included features

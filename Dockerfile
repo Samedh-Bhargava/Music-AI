@@ -11,10 +11,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     SONORA_JOB_TEMP_DIR=/tmp/sonora-jobs
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl ffmpeg libsndfile1 tesseract-ocr tesseract-ocr-eng \
+    && apt-get install -y --no-install-recommends ca-certificates curl ffmpeg fontconfig fonts-dejavu-core libsndfile1 tesseract-ocr tesseract-ocr-eng \
         # Audiveris runs on the JVM; --no-install-recommends would otherwise skip
         # the JRE it needs, silently breaking score recognition in the container.
+        # Fontconfig and one font family are also required: without them the JVM
+        # throws "Fontconfig head is null" before Audiveris can read the sheet.
         && apt-get install -y --no-install-recommends default-jre-headless \
+        && fc-cache -f \
     && curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 \
        https://github.com/Audiveris/audiveris/releases/download/5.7.0/Audiveris-5.7.0-ubuntu22.04-x86_64.deb \
        --output /tmp/audiveris.deb \
@@ -42,6 +45,7 @@ RUN useradd --create-home --home-dir /home/sonora --shell /usr/sbin/nologin sono
 USER sonora
 ENV AUDIVERIS_BIN=/opt/audiveris/bin/Audiveris
 ENV TESSDATA_PREFIX=/usr/share/tesseract-ocr/5/tessdata
+ENV SONORA_ENABLE_YTDLP=true
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5)"

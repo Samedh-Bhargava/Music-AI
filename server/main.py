@@ -357,6 +357,11 @@ def parse_musicxml(data: bytes, fallback_title: str) -> dict[str, Any]:
                     for node in item.iter()
                     if _local_name(node.tag) in {"tie", "tied"} and node.attrib.get("type")
                 ]
+                slur_types = {
+                    node.attrib.get("type", "")
+                    for node in item.iter()
+                    if _local_name(node.tag) == "slur" and node.attrib.get("type") in {"start", "stop"}
+                }
                 note: dict[str, Any] = {
                     "pitch": pitch,
                     "measure": measure_number,
@@ -376,6 +381,8 @@ def parse_musicxml(data: bytes, fallback_title: str) -> dict[str, Any]:
                     "grace": grace_node is not None,
                     "tie": bool(ties),
                     "ties": list(dict.fromkeys(ties)),
+                    "slurStart": "start" in slur_types,
+                    "slurStop": "stop" in slur_types,
                     "articulations": list(dict.fromkeys(articulations)),
                     "fermata": fermata,
                     "pedal": pedal_mark,
@@ -621,7 +628,10 @@ def _infer_articulations_from_audio(notes: list[dict[str, Any]], tempo: int) -> 
         # Staccato: written duration is short (staccato eighth ≈ 0.5 beats,
         # but quantizer may give 0.25–0.5). Use absolute seconds.
         dur_sec = note["duration"] * beat_sec  # duration is in quarter-note beats
-        if dur_sec <= staccato_threshold and note["duration"] < 0.75:
+        # A segment that is tied to its neighbour continues the same sound, so
+        # it must never be marked staccato.
+        held = bool(note.get("ties")) or bool(note.get("tie"))
+        if not held and dur_sec <= staccato_threshold and note["duration"] < 0.75:
             note.setdefault("articulations", []).append("staccato")
         # Accent from velocity.
         if note.get("velocity", 0) >= accent_threshold:
@@ -677,6 +687,38 @@ def _activation_for_note(output: Any, pitch: int, start: float, end: float) -> f
     if not len(values):
         return None
     return round(float(np.clip(np.mean(values), 0.0, 1.0)), 4)
+
+
+def _split_note_across_bars(
+    quantized_start: float, quantized_duration: float, bar_beats: float
+) -> list[tuple[int, float, float]]:
+    """Split one sounding note at bar lines, like a printed tied note.
+
+    A held note that starts near the end of a bar is written as two notes
+    joined by a tie. Splitting here keeps every note inside its measure and
+    gives the editor real tie information to draw.
+    """
+    if bar_beats <= 0:
+        bar_beats = 4.0
+    segments: list[tuple[int, float, float]] = []
+    cursor = max(0.0, float(quantized_start))
+    remaining = max(0.0625, float(quantized_duration))
+    guard = 0
+    while remaining > 1e-6 and guard < 128:
+        guard += 1
+        measure = int(cursor // bar_beats) + 1
+        bar_end = measure * bar_beats
+        part = min(remaining, bar_end - cursor)
+        if part <= 1e-6:
+            cursor = bar_end
+            continue
+        segments.append((measure, round(cursor - (measure - 1) * bar_beats, 4), round(max(0.0625, part), 4)))
+        cursor += part
+        remaining -= part
+    if not segments:
+        measure = int(cursor // bar_beats) + 1
+        segments.append((measure, round(cursor - (measure - 1) * bar_beats, 4), round(max(0.0625, quantized_duration), 4)))
+    return segments
 
 
 def transcribe_audio(
@@ -752,40 +794,63 @@ def transcribe_audio(
         start_beats = max(0.0, float(start) * detected_tempo / 60)
         end_beats = max(start_beats + 0.25, float(end) * detected_tempo / 60)
         quantized_start, quantized_duration, tuplet = quantize_note(start_beats, end_beats)
-        measure = int(quantized_start // bar_beats) + 1
-        beat = round(quantized_start - (measure - 1) * bar_beats, 4)
-        duration = quantized_duration
+        segments = _split_note_across_bars(quantized_start, quantized_duration, bar_beats)
         activation = _activation_for_note(model_output, midi_pitch, float(start), float(end))
         if activation is not None:
             activations.append(activation)
         velocity = int(round(float(velocity) * 127))
         dynamic = next((name for threshold, name in VELOCITY_DYNAMICS if velocity < threshold), "ff")
-        notes.append({
-            "pitch": spell_midi_pitch(midi_pitch, detected_key),
-            "measure": measure,
-            "beat": beat,
-            "duration": duration,
-            "hand": "R",
-            "finger": "",
-            "dynamic": dynamic,
-            "velocity": velocity,
-            "confidence": activation,
-            "part": "P1",
-            "voice": "1",
-            "staffNumber": "1",
-            "tuplet": tuplet,
-            "ornament": None,
-            "grace": False,
-            "tie": False,
-            "ties": [],
-            "articulations": [],
-            "fermata": False,
-            "pedal": None,
-            "sourceStartSeconds": round(float(start), 5),
-            "sourceEndSeconds": round(float(end), 5),
-        })
+        pitched = spell_midi_pitch(midi_pitch, detected_key)
+        source_span = max(0.0, float(end) - float(start))
+        for segment_index, (measure, beat, duration) in enumerate(segments):
+            if len(segments) == 1:
+                ties: list[str] = []
+            elif segment_index == 0:
+                ties = ["start"]
+            elif segment_index == len(segments) - 1:
+                ties = ["stop"]
+            else:
+                ties = ["continue"]
+            elapsed = beat + (measure - 1) * bar_beats - quantized_start
+            segment_start = float(start) + (elapsed / quantized_duration) * source_span if quantized_duration > 0 else float(start)
+            segment_end = float(start) + ((elapsed + duration) / quantized_duration) * source_span if quantized_duration > 0 else float(end)
+            notes.append({
+                "pitch": pitched,
+                "measure": measure,
+                "beat": beat,
+                "duration": duration,
+                "hand": "",
+                "finger": "",
+                "dynamic": dynamic,
+                "velocity": velocity,
+                "confidence": activation,
+                "part": "P1",
+                "voice": "1",
+                # Leave the staff blank so hand assignment can split piano
+                # notes by register instead of forcing every note onto staff 1.
+                "staffNumber": "",
+                "tuplet": tuplet,
+                "ornament": None,
+                "grace": False,
+                "tie": bool(ties),
+                "ties": ties,
+                "articulations": [],
+                "fermata": False,
+                "pedal": None,
+                "sourceStartSeconds": round(max(float(start), min(float(end), segment_start)), 5),
+                "sourceEndSeconds": round(max(float(start), min(float(end), segment_end)), 5),
+            })
     if not notes:
         raise ValueError("No usable musical notes were detected. Check that the file contains music rather than speech, noise, or silence.")
+
+    # Two detected notes of the same pitch can snap to the same slot. Keep the
+    # longer one so the score does not print two heads on top of each other.
+    unique_notes: dict[tuple[int, float, str], dict[str, Any]] = {}
+    for note in notes:
+        key = (note["measure"], note["beat"], note["pitch"])
+        if key not in unique_notes or note["duration"] > unique_notes[key]["duration"]:
+            unique_notes[key] = note
+    notes = list(unique_notes.values())
 
     # Infer articulations/pedal from acoustic properties for audio/video sources.
     notes = _infer_articulations_from_audio(notes, detected_tempo)
@@ -794,6 +859,8 @@ def transcribe_audio(
     hand_notes = apply_hand_assignments(notes, hand_result)
     fingering_result = recommend_fingering(hand_notes)
     final_notes = apply_fingering(hand_notes, fingering_result)
+    for note in final_notes:
+        note["staffNumber"] = "2" if note.get("hand") == "L" else "1"
 
     highest_note_measure = max(note["measure"] for note in notes)
     duration_measure_count = 1
