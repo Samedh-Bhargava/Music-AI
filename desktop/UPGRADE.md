@@ -1,0 +1,100 @@
+# Upgrade Sonora Desktop to version 1.0.1
+
+This guide replaces an older Sonora desktop app or source checkout with the new version. The new version keeps the same app id (`com.sonora.musicstudio`), so your saved scores stay in the app profile when you install over the old app.
+
+## 1. Back up your scores first
+
+1. Open the old Sonora app.
+2. Open **My scores** and use **Export → Download Sonora backup (.json)**.
+3. Keep the JSON file somewhere safe.
+
+Desktop scores are stored in the app's local profile, not in the project folder. Installing the new app should keep them, but the JSON backup is your fallback.
+
+## 2. Get the new project files
+
+If you use Git, pull the new commit into your existing project folder:
+
+```bash
+git pull
+```
+
+If you copy the folder by hand, replace the old project files with the new project files, but keep your own notes and backups outside the folder.
+
+## 3. Build the desktop app on your operating system
+
+Use Node.js 20 or newer. Python 3.12 is used for the bundled server runtime.
+
+```bash
+cd desktop
+npm install --ignore-scripts
+npm run build:python
+npm run build:linux    # Linux
+# npm run build:win    # Windows
+# npm run build:mac    # macOS
+```
+
+- `npm run build:python` creates `desktop/python/dist/` with the local Python runtime, including the updated OMR server code.
+- The build command runs `npm run sync:web` first. It copies the current website and `server/` into `desktop/`.
+- Build the Windows installer on Windows and the macOS disk image on macOS. The Linux AppImage builds on Linux.
+- Output files go to `desktop/dist/`:
+  - Linux: `Sonora-Linux.AppImage`
+  - Windows: `Sonora-Setup.exe`
+  - macOS: `Sonora-macOS.dmg`
+
+`desktop/dist/` and `desktop/python/dist/` are not stored in Git. Build them again after each pull.
+
+## 4. Install the new version over the old app
+
+Close the old Sonora app completely before installing.
+
+### Linux (AppImage)
+
+1. Make the new file executable:
+   ```bash
+   chmod +x desktop/dist/Sonora-Linux.AppImage
+   ```
+2. Replace your old AppImage with this file, or run it directly.
+3. Start the new AppImage.
+
+### Windows
+
+1. Run `desktop\dist\Sonora-Setup.exe`.
+2. Choose the same installation folder as the old app, or keep the default folder.
+3. Finish the installer and start Sonora from the Start menu or desktop shortcut.
+
+### macOS
+
+1. Open `desktop/dist/Sonora-macOS.dmg`.
+2. Drag **Sonora** to **Applications**.
+3. Choose **Replace** when macOS asks what to do with the old copy.
+4. Start Sonora from Applications.
+
+Do not delete the old app profile or browser site data. The profile stores your local scores and settings.
+
+## 5. Check your scores
+
+1. Start the new app.
+2. Open **My scores** and check that your old scores are still there.
+3. If a score is missing, use **Import** and choose your Sonora JSON backup.
+4. If you use cloud sync, sign in and press **Sync now**.
+5. If the interface looks stale, quit the app fully and start it again. In a browser, press `Ctrl+Shift+R` (`Cmd+Shift+R` on macOS). Do not clear local storage.
+
+## 6. Check the OMR changes
+
+1. Open **Studio → Analyze**.
+2. Upload the old **Deep River** scan.
+3. Wait about 1–2 minutes on a typical CPU.
+
+The old version returned 164 notes, with crowded and duplicate chord notes. The new version should return about 165 unique notes with 10 measures. The review panel should show flags for removed duplicate noteheads and uncertain rhythms. Duplicate same-pitch notes at the same time are removed in the parser.
+
+Score recognition still needs review. Dense chords, ties, and faint marks can be wrong even with the new preprocessing. Compare the score with the original page before you export.
+
+The desktop app still uses Audiveris for OMR. Install Audiveris as before, or set `AUDIVERIS_BIN` to the Audiveris executable if it is not on `PATH`.
+
+## 7. Roll back if needed
+
+Keep the old installer or AppImage until you confirm the new version works.
+
+1. Close Sonora.
+2. Install the old app again.
+3. Start the old app and import your JSON backup if your scores changed.

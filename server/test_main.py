@@ -77,6 +77,20 @@ class MusicXmlTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "partwise"):
             parse_musicxml(b"<not-a-score />", "test")
 
+    def test_removes_repeated_audiveris_noteheads_when_requested(self):
+        chord_note = (
+            b"<note><chord/><pitch><step>E</step><octave>4</octave></pitch>"
+            b"<duration>480</duration><type>quarter</type><staff>1</staff></note>"
+        )
+        xml = MUSICXML.replace(chord_note, chord_note + chord_note, 1)
+
+        preserved = parse_musicxml(xml, "fallback")
+        deduped = parse_musicxml(xml, "fallback", dedupe_omr_notes=True)
+
+        self.assertEqual(len(preserved["notes"]), 4)
+        self.assertEqual([note["pitch"] for note in deduped["notes"]], ["C4", "E4", "Db3"])
+        self.assertTrue(any("repeated noteheads" in flag for flag in deduped["reviewFlags"]))
+
     def test_converts_musicxml_pitches(self):
         self.assertEqual(_midi_pitch("C", 0, "4"), ("C4", 60))
         self.assertEqual(_midi_pitch("D", -1, "3"), ("Db3", 49))

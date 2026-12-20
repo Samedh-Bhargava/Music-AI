@@ -37,9 +37,9 @@ AUDIO_SIGNATURES: dict[str, tuple[bytes, ...]] = {
 }
 
 VIDEO_SIGNATURES: dict[str, tuple[bytes, ...]] = {
-    ".mp4": (b"\x00\x00\x00", b"ftyp"),
-    ".mov": (b"\x00\x00\x00", b"ftyp"),
-    ".m4v": (b"\x00\x00\x00", b"ftyp"),
+    ".mp4": (b"ftyp",),
+    ".mov": (b"ftyp",),
+    ".m4v": (b"ftyp",),
     ".mkv": (b"\x1a\x45\xdf\xa3",),
     ".webm": (b"\x1a\x45\xdf\xa3",),
     ".avi": (b"RIFF",),
@@ -74,7 +74,15 @@ def check_content_signature(path: Path, extension: str, kind: str) -> None:
     if not expected:
         return
     header = _read_header(path, 16)
-    if not any(header.startswith(signature) for signature in expected):
+    if extension in {".mp4", ".mov", ".m4v"}:
+        # ISO Base Media files start with a 4-byte box size, then "ftyp".
+        # The size can be larger than 16 MB, so it is not always 00 00 00.
+        matches = len(header) >= 8 and header[4:8] in expected
+    elif extension == ".avi":
+        matches = header.startswith(b"RIFF") and header[8:12] == b"AVI "
+    else:
+        matches = any(header.startswith(signature) for signature in expected)
+    if not matches:
         raise MediaValidationError(
             f"The file content does not match the .{extension.lstrip('.')} file type."
         )

@@ -1,5 +1,20 @@
 # Changelog
 
+## Desktop 1.0.1 — old-scan OMR fixes (2026-12-20)
+
+- Score preprocessing now upscales smaller scans to a 4500 px long edge and
+  applies mild sharpening. On the "Deep River" scan this cuts Audiveris
+  duplicate noteheads from 12 to 3 and recovers most of the piano notes in
+  measure 9 (5 to 18 notes). Larger images are not enlarged.
+- OMR import removes exact repeated noteheads (same part, staff, voice,
+  measure, beat, and pitch; the longer note is kept). Deep River now shows
+  165 unique notes instead of 164 with crowded duplicates.
+- OMR review flags now report removed duplicate noteheads and uncertain
+  rhythms from Audiveris, so dense or old scans are marked for review.
+- The desktop app is version 1.0.1 and includes the upgraded media checks,
+  upload filename preservation, and chord/fingering fixes from the previous
+  working changes. See `desktop/UPGRADE.md` for install instructions.
+
 ## Phase 1 — Safety and stability (unreleased)
 
 - Analysis now runs as background jobs (`POST /api/jobs`, `GET /api/jobs/{id}`,

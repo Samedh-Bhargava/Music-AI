@@ -183,7 +183,7 @@ def _extract_musicxml(data: bytes) -> bytes:
     raise ValueError("Audiveris did not produce a MusicXML score.")
 
 
-def parse_musicxml(data: bytes, fallback_title: str) -> dict[str, Any]:
+def parse_musicxml(data: bytes, fallback_title: str, *, dedupe_omr_notes: bool = False) -> dict[str, Any]:
     try:
         root = SafeXML.fromstring(_extract_musicxml(data))
     except Exception as error:
@@ -395,6 +395,32 @@ def parse_musicxml(data: bytes, fallback_title: str) -> dict[str, Any]:
     if not notes:
         raise ValueError("The score engine found no readable pitched notes.")
 
+    duplicate_count = 0
+    if dedupe_omr_notes:
+        # Audiveris can detect two noteheads for one printed note, especially
+        # in old scans and dense chords. Remove exact repeats with the same
+        # part, staff, voice, measure, beat and pitch, keeping the longer note.
+        unique_notes: dict[tuple[str, int, float, str, str, str], int] = {}
+        deduped: list[dict[str, Any]] = []
+        for note in notes:
+            key = (
+                str(note.get("part") or ""),
+                int(note.get("measure", 1) or 1),
+                round(float(note.get("beat", 0) or 0), 4),
+                str(note.get("voice") or ""),
+                str(note.get("staffNumber") or ""),
+                str(note.get("pitch") or ""),
+            )
+            existing_index = unique_notes.get(key)
+            if existing_index is None:
+                unique_notes[key] = len(deduped)
+                deduped.append(note)
+            else:
+                duplicate_count += 1
+                if float(note.get("duration", 0) or 0) > float(deduped[existing_index].get("duration", 0) or 0):
+                    deduped[existing_index] = note
+        notes = deduped
+
     hand_result = assign_hands(notes)
     hand_notes = apply_hand_assignments(notes, hand_result)
     for hand_assignment, note in zip(hand_result["assignments"], hand_notes):
@@ -402,7 +428,7 @@ def parse_musicxml(data: bytes, fallback_title: str) -> dict[str, Any]:
             note["hand"] = hand_assignment["hand"]
     fingering_result = recommend_fingering(hand_notes, respect_existing=True)
     final_notes = apply_fingering(hand_notes, fingering_result)
-    return {
+    score: dict[str, Any] = {
         "schemaVersion": 2,
         "title": title[:100] or "Recognized score",
         "composer": composer[:100],
@@ -417,6 +443,11 @@ def parse_musicxml(data: bytes, fallback_title: str) -> dict[str, Any]:
         "measureCount": max(highest_exported_measure, max(measure["measure"] for measure in notes)),
         "notes": final_notes,
     }
+    if duplicate_count:
+        score["reviewFlags"] = [
+            "Audiveris exported repeated noteheads at the same pitch and time. Duplicates were removed; check crowded chords against the page."
+        ]
+    return score
 
 
 def _audiveris_command() -> str:
@@ -488,6 +519,9 @@ def recognize_score(source: Path, fallback_title: str, settings: Settings | None
                     "created scores",
                     "could not export",
                     "cause detected",
+                    "no correct rhythm",
+                    "no timeoffset",
+                    "too long",
                 )
             )
         ]
@@ -507,17 +541,35 @@ def recognize_score(source: Path, fallback_title: str, settings: Settings | None
             if detail:
                 message += f"\nAudiveris output:\n{detail}"
             if result.returncode == 0:
-                rejection = (
-                    "No readable music score was found in this image or PDF. Choose a clear page "
-                    "with visible printed notation, not a meme, photo, or unrelated document."
+                low_resolution = (
+                    "too low interline" in detail.casefold()
+                    or "resolution is too low" in detail.casefold()
                 )
+                if low_resolution:
+                    rejection = (
+                        "Audiveris could not read the staff lines because the image resolution is too low. "
+                        "Scan or export the page at about 300 DPI, with the notation filling most of the image, and try again."
+                    )
+                else:
+                    rejection = (
+                        "No readable music score was found in this image or PDF. Choose a clear page "
+                        "with visible printed notation, not a meme, photo, or unrelated document."
+                    )
                 if detail:
                     rejection += f"\nRecognition details:\n{detail}"
                 raise ValueError(rejection)
             raise RuntimeError(message)
-        score = parse_musicxml(candidates[0].read_bytes(), fallback_title)
-        if review_flags:
-            score["reviewFlags"] = review_flags
+        score = parse_musicxml(candidates[0].read_bytes(), fallback_title, dedupe_omr_notes=True)
+        flags = list(score.get("reviewFlags") or [])
+        flags.extend(review_flags)
+        if any(
+            marker in line.casefold()
+            for line in diagnostic_lines
+            for marker in ("no correct rhythm", "no timeoffset", "too long")
+        ):
+            flags.append("Audiveris reported uncertain rhythms on this page. Check note lengths and rests against the original.")
+        if flags:
+            score["reviewFlags"] = list(dict.fromkeys(flags))
         return score
     finally:
         if temporary is not None:
@@ -1159,7 +1211,7 @@ def _job_error(message: str, status_code: int = 422) -> HTTPException:
     return HTTPException(status_code=status_code, detail=message)
 
 
-async def _run_score_job(handle: JobHandle, path: Path, title: str) -> dict[str, Any]:
+async def _run_score_job(handle: JobHandle, path: Path, title: str, filename: str | None = None) -> dict[str, Any]:
     settings = get_settings()
     handle.update("running", 10, "Reading the page and finding the notation.")
     score = await run_in_threadpool(recognize_score, path, title, settings, handle.workdir)
@@ -1172,25 +1224,29 @@ async def _run_score_job(handle: JobHandle, path: Path, title: str) -> dict[str,
             "calibrated": False,
             "description": "Audiveris MusicXML export does not contain a calibrated per-note confidence score. Review the notation before relying on it.",
         },
-        "source": {"kind": "sheet-image", "filename": path.name},
+        "source": {"kind": "sheet-image", "filename": filename or path.name},
     }
 
 
-async def _run_audio_job(handle: JobHandle, path: Path, title: str, tempo: int | None, meter: str | None, instrument: str) -> dict[str, Any]:
+async def _run_audio_job(
+    handle: JobHandle, path: Path, title: str, tempo: int | None, meter: str | None, instrument: str, filename: str | None = None
+) -> dict[str, Any]:
     handle.update("running", 10, "Listening to the recording and finding notes.")
     score, confidence = await run_in_threadpool(transcribe_audio, path, title, tempo, meter, instrument)
     handle.update("running", 90, "Placing the notes on the score.")
-    return {"score": score, "confidence": confidence, "source": {"kind": "audio", "filename": path.name}}
+    return {"score": score, "confidence": confidence, "source": {"kind": "audio", "filename": filename or path.name}}
 
 
-async def _run_video_job(handle: JobHandle, path: Path, title: str, tempo: int | None, meter: str | None, instrument: str) -> dict[str, Any]:
+async def _run_video_job(
+    handle: JobHandle, path: Path, title: str, tempo: int | None, meter: str | None, instrument: str, filename: str | None = None
+) -> dict[str, Any]:
     settings = get_settings()
     handle.update("running", 10, "Extracting the audio from the video.")
     audio_path = await run_in_threadpool(extract_video_audio, path, settings, handle.workdir)
     handle.update("running", 35, "Listening to the recording and finding notes.")
     score, confidence = await run_in_threadpool(transcribe_audio, audio_path, title, tempo, meter, instrument)
     handle.update("running", 90, "Placing the notes on the score.")
-    return {"score": score, "confidence": confidence, "source": {"kind": "video", "filename": path.name}}
+    return {"score": score, "confidence": confidence, "source": {"kind": "video", "filename": filename or path.name}}
 
 
 @app.post("/api/jobs", dependencies=[Depends(require_authenticated_user)])
@@ -1232,10 +1288,10 @@ async def create_job(
 
     async def handler(handle: JobHandle) -> dict[str, Any]:
         if kind == "score":
-            return await _run_score_job(handle, path, fallback_title)
+            return await _run_score_job(handle, path, fallback_title, filename)
         if kind == "audio":
-            return await _run_audio_job(handle, path, fallback_title, tempo, meter, instrument)
-        return await _run_video_job(handle, path, fallback_title, tempo, meter, instrument)
+            return await _run_audio_job(handle, path, fallback_title, tempo, meter, instrument, filename)
+        return await _run_video_job(handle, path, fallback_title, tempo, meter, instrument, filename)
 
     try:
         job = await queue.submit(kind, handler, user_id=user_id, workdir=workdir)

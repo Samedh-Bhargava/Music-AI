@@ -109,6 +109,19 @@ class MediaLimitTests(unittest.TestCase):
             with self.assertRaisesRegex(MediaValidationError, "does not match"):
                 check_content_signature(path, ".wav", "audio")
 
+    def test_accepts_mp4_with_a_large_first_box(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "performance.mp4"
+            path.write_bytes(b"\x00\x00\x01\x00ftypisom\x00\x00\x00\x00")
+            check_content_signature(path, ".mp4", "video")
+
+    def test_rejects_mp4_without_ftyp_box(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "fake.mp4"
+            path.write_bytes(b"ftyp not at the right offset")
+            with self.assertRaisesRegex(MediaValidationError, "does not match"):
+                check_content_signature(path, ".mp4", "video")
+
     def test_oversized_image_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "photo.png"
@@ -287,6 +300,7 @@ class JobApiTests(unittest.TestCase):
                     _time.sleep(0.1)
                 self.assertEqual(current["stage"], "completed", json.dumps(current))
                 self.assertEqual(current["result"]["score"]["title"], "Piece")
+                self.assertEqual(current["result"]["source"]["filename"], "piece.wav")
 
     def test_unknown_job_returns_404(self):
         with TestClient(app) as client:

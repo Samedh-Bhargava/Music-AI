@@ -207,6 +207,41 @@ class FingeringTests(unittest.TestCase):
         fingers = [item["finger"] for item in result["fingers"]]
         self.assertEqual(fingers, [3, 4])
 
+    def test_crowded_omr_chord_with_repeated_pitches_stays_fingered(self):
+        # Audiveris can export repeated pitches and more than five notes at
+        # the same instant. Fingering must not crash on that chord.
+        notes = [
+            _note("A3", beat=0, staffNumber="1"),
+            _note("C4", beat=0, staffNumber="1"),
+            _note("F4", beat=0, staffNumber="1"),
+            _note("F4", beat=0, staffNumber="1"),
+            _note("A4", beat=0, staffNumber="1"),
+            _note("C5", beat=0, staffNumber="1"),
+        ]
+        result = recommend_fingering(notes, respect_existing=True)
+        self.assertEqual(len(result["fingers"]), len(notes))
+        self.assertTrue(all(1 <= item["finger"] <= 5 for item in result["fingers"]))
+
+    def test_different_parts_do_not_merge_into_one_chord(self):
+        notes = [
+            _note("C4", part="P1"), _note("E4", part="P1"), _note("G4", part="P1"),
+            _note("A3", part="P2"), _note("C4", part="P2"), _note("F4", part="P2"),
+        ]
+        result = recommend_fingering(notes)
+        self.assertEqual(len(result["fingers"]), 6)
+
+    def test_mixed_hands_are_fingered_separately_and_keep_original_indices(self):
+        notes = [
+            _note("C4", beat=0, hand="R"),
+            _note("C3", beat=0, hand="L"),
+            _note("G3", beat=0, hand="L"),
+            _note("E4", beat=0, hand="R"),
+        ]
+        result = recommend_fingering(notes)
+        self.assertEqual(sorted(item["index"] for item in result["fingers"]), [0, 1, 2, 3])
+        updated = apply_fingering(notes, result)
+        self.assertTrue(all(note["finger"] for note in updated))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -25,7 +25,7 @@ npm run build:python   # optional: bundles a local Python runtime for audio and 
 npm run build:linux    # or build:win / build:mac on that operating system
 ```
 
-`npm run sync:web` copies the current `index.html`, `landing.html`, `sw.js`, `static/`, and `server/` into `desktop/`. The build scripts run this sync step first, so the desktop package always uses the current website. Installers are written to `desktop/dist/`. Set `SONORA_PYTHON` to use a specific Python executable when running the app without a bundled runtime.
+`npm run sync:web` copies the current `index.html`, `landing.html`, `sw.js`, `static/`, and `server/` into `desktop/`. The build scripts run this sync step first, so the desktop package always uses the current website. Installers are written to `desktop/dist/`. Set `SONORA_PYTHON` to use a specific Python executable when running the app without a bundled runtime. To install the new desktop version over an older app or project copy, follow [desktop/UPGRADE.md](desktop/UPGRADE.md).
 
 Run the backend tests with `python -m unittest discover -s server -p "test_*.py"` (or `npm test`). Analysis runs as background jobs: `POST /api/jobs` returns a job id immediately, `GET /api/jobs/{id}` reports stage/percent/ETA/result, and `POST /api/jobs/{id}/cancel` cancels queued work.
 
@@ -39,7 +39,7 @@ Run the backend tests with `python -m unittest discover -s server -p "test_*.py"
 - Choose synthesized piano, guitar, violin, flute, or synth-style playback for each score. These are Web Audio tones, not sampled instrument recordings.
 - Playback follows notes across the entire score, including measures with no notes at the end.
 - Enter notes or import/export MusicXML and Sonora JSON.
-- Import score photographs or PDFs. The server calls the Audiveris OMR command-line application and imports its MusicXML output.
+- Import score photographs or PDFs. The server calls the Audiveris OMR command-line application and imports its MusicXML output. Smaller images are enlarged to a 4500 px long edge with mild sharpening, exact repeated OMR noteheads are removed, and duplicate or rhythm warnings are shown as review flags.
 - MusicXML import preserves all instrument parts and exported measures, including empty trailing measures. The editor currently combines parts into one editable note list, so part identity and separate instrument playback are not retained.
 - Transcribe WAV, MP3, M4A, FLAC, OGG, and AIFF audio files with Spotify Basic Pitch using stricter onset/frame and note-length settings. Uploads are limited by default (100 MB, 15 minutes of audio/video, 20 PDF pages — all configurable; see Configuration).
 - The Studio has no application-defined note or measure cap. The **Measures** field supports free-handed completion of incomplete recognition results or scores with skipped/resting passages.
@@ -117,7 +117,7 @@ All settings are environment variables with conservative defaults (see `server/c
 - Timing quantization supports quarter-beat subdivisions and common triplet ratios when their timing is clear; unusual tuplets, rubato, tempo changes during audio, and grace-note timing may still be inaccurate. Audio transcription continues to use the tempo and meter supplied in Analyze; automatic beat, tempo, and meter detection is not implemented.
 - MusicXML part, voice, staff, tie, tuplet, ornament, key, meter, and tempo-map metadata are preserved in the version-2 score data and MusicXML round trips. The editor still presents a combined note list and does not preserve slurs, pedal markings, clef changes, or every MusicXML notation construct.
 - Audio pitches are spelled according to a heuristic major/minor key estimate. Review enharmonic spelling and the estimated key; it is not a calibrated confidence score.
-- Audiveris handles printed notation only; raster scans receive contrast normalization and modest upscaling, but are not deskewed or dewarped. Phone photos may still need a flat, well-lit, high-resolution scan.
+- Audiveris handles printed notation only; raster scans receive contrast normalization, upscaling up to a 4500 px long edge, and mild sharpening, but are not deskewed or dewarped. Dense chords, ties, and rhythm can still be misread; duplicate noteheads are removed only when they match exactly in part, staff, voice, measure, beat, and pitch. Review flagged results before export.
 - Treat every transcription as a draft to review and correct; automated accuracy measurements are available in the evaluation harness, but the synthetic baseline does not represent all real-world recordings.
 - The Studio renders every measure into the DOM, so very large scores may be slow.
 - Playback uses synthesized Web Audio tones, not sampled instruments.

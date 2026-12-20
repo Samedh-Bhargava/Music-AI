@@ -107,16 +107,24 @@ def _nearest_white_midi(midi: int) -> int:
 
 def _chord_groups(notes: list[dict[str, Any]]) -> list[list[int]]:
     """Return groups of note indices that sound simultaneously."""
-    buckets: dict[tuple[int, float, str], list[int]] = defaultdict(list)
+    buckets: dict[tuple[str, int, float, str], list[int]] = defaultdict(list)
     for index, note in enumerate(notes):
         key = (
+            str(note.get("part") or ""),
             int(note.get("measure", 1) or 1),
             round(float(note.get("beat", 0) or 0), 4),
             str(note.get("voice") or ""),
         )
         buckets[key].append(index)
     groups = [sorted(members) for members in buckets.values()]
-    groups.sort(key=lambda members: notes[members[0]].get("measure", 1))
+    groups.sort(
+        key=lambda members: (
+            int(notes[members[0]].get("measure", 1) or 1),
+            round(float(notes[members[0]].get("beat", 0) or 0), 4),
+            str(notes[members[0]].get("part") or ""),
+            str(notes[members[0]].get("voice") or ""),
+        )
+    )
     return groups
 
 
@@ -143,17 +151,31 @@ def recommend_fingering(
     dict with ``fingers`` (list of ``{id, index, finger, reason, cost}``),
     ``handPositions`` (suggested position changes) and ``crossings``.
     """
-    working = [
-        dict(note)
-        for note in notes
-        if hand is None or str(note.get("hand") or "R") == hand
-    ]
+    if hand is None:
+        hand_names = list(dict.fromkeys(str(note.get("hand") or "R").upper() for note in notes))
+        if len(hand_names) > 1:
+            combined = {"fingers": [], "handPositions": [], "crossings": []}
+            total_cost = 0.0
+            for hand_name in hand_names:
+                result = recommend_fingering(notes, hand=hand_name, respect_existing=respect_existing)
+                combined["fingers"].extend(result.get("fingers", []))
+                combined["handPositions"].extend(result.get("handPositions", []))
+                combined["crossings"].extend(result.get("crossings", []))
+                total_cost += float(result.get("totalCost", 0.0))
+            combined["fingers"].sort(key=lambda item: item["index"])
+            combined["totalCost"] = round(total_cost, 4)
+            return combined
+
+    working: list[dict[str, Any]] = []
+    for index, note in enumerate(notes):
+        if hand is not None and str(note.get("hand") or "R").upper() != hand.upper():
+            continue
+        copy = dict(note)
+        copy["_index"] = index
+        copy["_midi"] = _midi(str(copy.get("pitch", "")))
+        working.append(copy)
     if not working:
         return {"fingers": [], "handPositions": [], "crossings": []}
-
-    for index, note in enumerate(working):
-        note["_index"] = index
-        note["_midi"] = _midi(str(note.get("pitch", "")))
 
     usable = [note for note in working if note.get("_midi") is not None]
     if not usable:
@@ -240,7 +262,11 @@ def recommend_fingering(
     if not best_cost:
         return {"fingers": [], "handPositions": [], "crossings": []}
 
-    final_key = min(best_cost, key=lambda key: best_cost[key])
+    final_chord_index = len(chord_options) - 1
+    final_key = min(
+        (key for key in best_cost if key[0] == final_chord_index),
+        key=lambda key: best_cost[key],
+    )
     chosen_indices: list[int] = []
     current: tuple[int, int] | None = final_key
     chord_index = len(chord_options) - 1
@@ -377,6 +403,23 @@ def _position_candidates(chord: list[dict[str, Any]], respect_existing: bool) ->
         trimmed.append(option)
         if len(trimmed) >= 8:
             break
+    if not trimmed:
+        # OMR output can contain repeated pitches or more than five notes at
+        # one instant (for example, two voices on one staff). The strict
+        # finger-order search has no option for that chord, so keep a simple
+        # fallback instead of returning an empty list that breaks the passage
+        # search.
+        anchor = lowest_white
+        trimmed.append({
+            "anchor": anchor,
+            "fingers": {
+                note["_index"]: min(5, 1 + position)
+                for position, (_midi_value, note) in enumerate(ordered)
+            },
+            "cost": 40.0,
+            "details": {note["_index"]: "crowded or repeated chord" for _midi_value, note in ordered},
+            "lastFinger": min(5, len(ordered)),
+        })
     return trimmed
 
 
