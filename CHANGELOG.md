@@ -1,5 +1,22 @@
 # Changelog
 
+## Desktop 1.0.2 — OMR measure cleanup (2026-12-20)
+
+- Score preprocessing keeps the full contrast range instead of clipping 1%
+  of dark and light pixels. This preserves faint beam and stem detail on old
+  scans.
+- OMR cleanup now removes a single-note secondary voice that runs past the
+  bar line, removes a spurious dot that makes a beamed measure one sixteenth
+  too long, and clips note lengths at the bar line.
+- On the "Deep River" scan, measure 5 now has the correct four notes and D5
+  eighth-note length, measure 7 has the correct rhythm, and measure 9 has all
+  seven vocal notes. The score has 170 unique notes and no duplicate
+  noteheads. Measure 10 and the piano part remain correct.
+- The Duetto scan is unchanged: 289 notes, no duplicate noteheads, and the
+  same review flag.
+- The desktop app is version 1.0.2 and its bundled server includes the new OMR
+  preprocessing and cleanup. See `desktop/UPGRADE.md` for install steps.
+
 ## Desktop 1.0.1 — old-scan OMR fixes (2026-12-20)
 
 - Score preprocessing now upscales smaller scans to a 4500 px long edge and

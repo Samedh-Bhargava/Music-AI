@@ -26,7 +26,9 @@ def preprocess_score_image(source: Path, workdir: Path) -> tuple[Path, list[str]
                 rgba = image.convert("RGBA")
                 background = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
                 image = Image.alpha_composite(background, rgba)
-            image = ImageOps.autocontrast(image.convert("L"), cutoff=(1, 1))
+            # Keep the full tonal range. Percentile clipping removed faint
+            # beam and stem pixels and changed rhythm on old scans.
+            image = ImageOps.autocontrast(image.convert("L"))
     except OSError as error:
         raise ValueError("The score image could not be decoded for preprocessing.") from error
 

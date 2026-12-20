@@ -222,6 +222,7 @@ def parse_musicxml(data: bytes, fallback_title: str, *, dedupe_omr_notes: bool =
     tempo = 96
     dynamic = "mf"
     notes: list[dict[str, Any]] = []
+    measure_bar_beats: dict[tuple[str, int], float] = {}
     tempos: list[dict[str, Any]] = []
     meters: list[dict[str, Any]] = []
     keys: list[dict[str, Any]] = []
@@ -392,10 +393,14 @@ def parse_musicxml(data: bytes, fallback_title: str, *, dedupe_omr_notes: bool =
                 if not is_chord_note:
                     previous_note_start = cursor
                     cursor += duration
+        part_key = part.attrib.get("id") or f"P{part_index + 1}"
+        measure_bar_beats[(part_key, measure_number)] = numerator * 4.0 / denominator
     if not notes:
         raise ValueError("The score engine found no readable pitched notes.")
 
     duplicate_count = 0
+    adjusted_durations = 0
+    removed_notes = 0
     if dedupe_omr_notes:
         # Audiveris can detect two noteheads for one printed note, especially
         # in old scans and dense chords. Remove exact repeats with the same
@@ -421,6 +426,98 @@ def parse_musicxml(data: bytes, fallback_title: str, *, dedupe_omr_notes: bool =
                     deduped[existing_index] = note
         notes = deduped
 
+        # Audiveris can invent a one-note secondary voice that starts inside
+        # the bar and runs past the bar line. Drop it when the main voice in
+        # the same staff already has several notes.
+        voice_groups: dict[tuple[str, int, str, str], list[dict[str, Any]]] = {}
+        for note in notes:
+            key = (
+                str(note.get("part") or ""),
+                int(note.get("measure", 1) or 1),
+                str(note.get("voice") or "1"),
+                str(note.get("staffNumber") or "1"),
+            )
+            voice_groups.setdefault(key, []).append(note)
+        overflowing_single_notes: set[int] = set()
+        for (part, measure, voice, staff), group in voice_groups.items():
+            if len(group) != 1:
+                continue
+            bar_beats = measure_bar_beats.get((part, measure))
+            if bar_beats is None:
+                continue
+            note = group[0]
+            if float(note.get("beat", 0) or 0) + float(note.get("duration", 0) or 0) <= bar_beats + 0.0625:
+                continue
+            has_main_voice = any(
+                other_part == part
+                and other_measure == measure
+                and other_staff == staff
+                and other_voice != voice
+                and len(other_group) > 1
+                for (other_part, other_measure, other_voice, other_staff), other_group in voice_groups.items()
+            )
+            if has_main_voice:
+                overflowing_single_notes.add(id(note))
+        if overflowing_single_notes:
+            removed_notes = len(overflowing_single_notes)
+            notes = [note for note in notes if id(note) not in overflowing_single_notes]
+
+        # Audiveris sometimes adds a dot to one note in a beamed pair, making
+        # a measure one sixteenth too long. Remove that extra dot and move the
+        # following notes left so the measure ends at the bar line.
+        melody_groups: dict[tuple[str, int, str, str], list[dict[str, Any]]] = {}
+        for note in notes:
+            key = (
+                str(note.get("part") or ""),
+                int(note.get("measure", 1) or 1),
+                str(note.get("voice") or "1"),
+                str(note.get("staffNumber") or "1"),
+            )
+            melody_groups.setdefault(key, []).append(note)
+        for (part, measure, _voice, _staff), group in melody_groups.items():
+            bar_beats = measure_bar_beats.get((part, measure))
+            if bar_beats is None or len(group) < 2:
+                continue
+            group.sort(key=lambda item: float(item.get("beat", 0) or 0))
+            beats = [round(float(item.get("beat", 0) or 0), 4) for item in group]
+            if len(set(beats)) != len(beats):
+                continue
+            last = group[-1]
+            overflow = beats[-1] + float(last.get("duration", 0) or 0) - bar_beats
+            if abs(overflow - 0.25) > 1e-6:
+                continue
+            dotted_index = next(
+                (index for index, item in enumerate(group) if abs(float(item.get("duration", 0) or 0) - 0.75) < 1e-6),
+                None,
+            )
+            if dotted_index is None or dotted_index == len(group) - 1:
+                continue
+            group[dotted_index]["duration"] = 0.5
+            for item in group[dotted_index + 1:]:
+                item["beat"] = round(float(item.get("beat", 0) or 0) - overflow, 4)
+            adjusted_durations += 1
+
+        # Clip note lengths to the bar line. Wrong flag or dot detection can
+        # make the final note longer than the remaining space in the bar.
+        cleaned_notes: list[dict[str, Any]] = []
+        for note in notes:
+            part = str(note.get("part") or "")
+            measure = int(note.get("measure", 1) or 1)
+            bar_beats = measure_bar_beats.get((part, measure))
+            if bar_beats is None:
+                cleaned_notes.append(note)
+                continue
+            beat = float(note.get("beat", 0) or 0)
+            if beat >= bar_beats - 1e-6:
+                removed_notes += 1
+                continue
+            allowed = bar_beats - beat
+            if float(note.get("duration", 0) or 0) > allowed + 1e-6:
+                note = {**note, "duration": round(allowed, 4)}
+                adjusted_durations += 1
+            cleaned_notes.append(note)
+        notes = cleaned_notes
+
     hand_result = assign_hands(notes)
     hand_notes = apply_hand_assignments(notes, hand_result)
     for hand_assignment, note in zip(hand_result["assignments"], hand_notes):
@@ -443,10 +540,17 @@ def parse_musicxml(data: bytes, fallback_title: str, *, dedupe_omr_notes: bool =
         "measureCount": max(highest_exported_measure, max(measure["measure"] for measure in notes)),
         "notes": final_notes,
     }
+    review_flags: list[str] = []
     if duplicate_count:
-        score["reviewFlags"] = [
+        review_flags.append(
             "Audiveris exported repeated noteheads at the same pitch and time. Duplicates were removed; check crowded chords against the page."
-        ]
+        )
+    if adjusted_durations or removed_notes:
+        review_flags.append(
+            "Some OMR note lengths or voices were adjusted to fit the measure. Check note lengths against the page."
+        )
+    if review_flags:
+        score["reviewFlags"] = review_flags
     return score
 
 

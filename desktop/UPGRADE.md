@@ -1,4 +1,4 @@
-# Upgrade Sonora Desktop to version 1.0.1
+# Upgrade Sonora Desktop to version 1.0.2
 
 This guide replaces an older Sonora desktop app or source checkout with the new version. The new version keeps the same app id (`com.sonora.musicstudio`), so your saved scores stay in the app profile when you install over the old app.
 
@@ -85,7 +85,7 @@ Do not delete the old app profile or browser site data. The profile stores your 
 2. Upload the old **Deep River** scan.
 3. Wait about 1–2 minutes on a typical CPU.
 
-The old version returned 164 notes, with crowded and duplicate chord notes. The new version should return about 165 unique notes with 10 measures. The review panel should show flags for removed duplicate noteheads and uncertain rhythms. Duplicate same-pitch notes at the same time are removed in the parser.
+The first version returned 164 notes, with crowded and duplicate chord notes. Version 1.0.2 should return 170 unique notes with 10 measures. Measure 5 should have four notes with a D5 eighth note, and measure 9 should have all seven vocal notes. The review panel should show flags for removed duplicates, adjusted note lengths, and uncertain rhythms. Duplicate same-pitch notes at the same time are removed in the parser.
 
 Score recognition still needs review. Dense chords, ties, and faint marks can be wrong even with the new preprocessing. Compare the score with the original page before you export.
 

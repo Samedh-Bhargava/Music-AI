@@ -91,6 +91,76 @@ class MusicXmlTests(unittest.TestCase):
         self.assertEqual([note["pitch"] for note in deduped["notes"]], ["C4", "E4", "Db3"])
         self.assertTrue(any("repeated noteheads" in flag for flag in deduped["reviewFlags"]))
 
+    def test_clips_omr_overflows_and_drops_overfull_single_note_voice(self):
+        xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="3.1">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><staff>1</staff></note>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><staff>1</staff></note>
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>6</duration><voice>1</voice><staff>1</staff></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>4</duration><voice>1</voice><staff>1</staff></note>
+      <backup><duration>18</duration></backup>
+      <forward><duration>14</duration><voice>2</voice></forward>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>8</duration><voice>2</voice><staff>1</staff><type>half</type></note>
+    </measure>
+  </part>
+</score-partwise>
+"""
+        score = parse_musicxml(xml, "fallback", dedupe_omr_notes=True)
+
+        self.assertEqual(len(score["notes"]), 4)
+        self.assertEqual(score["notes"][-1]["pitch"], "D5")
+        self.assertEqual(score["notes"][-1]["duration"], 0.5)
+        self.assertTrue(all(note["voice"] == "1" for note in score["notes"]))
+        self.assertTrue(any("adjusted to fit" in flag for flag in score["reviewFlags"]))
+
+    def test_removes_a_spurious_omr_dot_from_a_beamed_pair(self):
+        xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="3.1">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>8</duration><voice>1</voice><staff>1</staff><type>half</type></note>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>2</duration><voice>1</voice><staff>1</staff><type>eighth</type></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>3</duration><voice>1</voice><staff>1</staff><type>eighth</type><dot/></note>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><staff>1</staff><type>quarter</type></note>
+    </measure>
+  </part>
+</score-partwise>
+"""
+        score = parse_musicxml(xml, "fallback", dedupe_omr_notes=True)
+
+        self.assertEqual(
+            [(note["pitch"], note["beat"], note["duration"]) for note in score["notes"]],
+            [("A4", 0, 2.0), ("A4", 2, 0.5), ("G4", 2.5, 0.5), ("F4", 3, 1.0)],
+        )
+        self.assertTrue(any("adjusted to fit" in flag for flag in score["reviewFlags"]))
+
+    def test_keeps_a_single_secondary_voice_that_fits_the_measure(self):
+        xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="3.1">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>16</duration><voice>1</voice><staff>1</staff></note>
+      <backup><duration>16</duration></backup>
+      <forward><duration>8</duration><voice>2</voice></forward>
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>8</duration><voice>2</voice><staff>1</staff><type>half</type></note>
+    </measure>
+  </part>
+</score-partwise>
+"""
+        score = parse_musicxml(xml, "fallback", dedupe_omr_notes=True)
+
+        self.assertEqual(len(score["notes"]), 2)
+        self.assertEqual([note["voice"] for note in score["notes"]], ["1", "2"])
+        self.assertNotIn("reviewFlags", score)
+
     def test_converts_musicxml_pitches(self):
         self.assertEqual(_midi_pitch("C", 0, "4"), ("C4", 60))
         self.assertEqual(_midi_pitch("D", -1, "3"), ("Db3", 49))
