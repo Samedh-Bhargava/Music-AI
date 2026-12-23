@@ -257,7 +257,7 @@
           midis,
           pitches: midis.map(pitchFromMidi),
           hand: hand === "both" ? (entries[0].note.hand || "R") : hand,
-          finger: entries.map(entry => entry.note.finger || "").find(Boolean) || "",
+          finger: entries.map(entry => entry.note.finger).find(value => value !== "" && value != null) ?? "",
           notes: entries.map(entry => entry.note)
         };
       });

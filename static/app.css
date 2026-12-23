@@ -677,6 +677,83 @@ label.file-label { display: inline-flex; min-height: 40px; align-items: center; 
   .staff-line { stroke: #222 !important; stroke-width: 1.2 !important; }
   .bar-line { stroke: #222 !important; }
 }
+/* Instrument detection, guitar workspace, and instrument charts */
+.instrument-detection { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 14px; align-items: center; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line, #e4dfd4); border-radius: 12px; background: rgba(255, 253, 248, .7); max-width: 760px; }
+.instrument-detection strong { display: block; font-size: 13px; }
+.instrument-detection span { display: block; font-size: 12px; color: var(--muted, #6f6a60); margin-top: 2px; }
+.instrument-detection label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted, #6f6a60); }
+.instrument-detection select, .guitar-controls select { min-height: 34px; border: 1px solid var(--line, #e4dfd4); border-radius: 9px; background: #fffdf8; padding: 0 8px; font: inherit; color: inherit; }
+.guitar-controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; margin: 0 0 12px; }
+.guitar-controls label { display: grid; gap: 4px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted, #6f6a60); }
+.guitar-controls select { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 500; }
+.guitar-card, .violin-card, .flute-card { margin: 12px 0; }
+.practice-keyboard-slot > .guitar-card, .practice-keyboard-slot > .violin-card, .practice-keyboard-slot > .flute-card { margin: 0; }
+.guitar-chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; align-items: baseline; margin-bottom: 10px; }
+.guitar-chart-head h3 { margin: 0; font: 700 16px var(--display, Georgia, serif); }
+.guitar-chart-head span { font-size: 12px; color: var(--muted, #6f6a60); }
+.guitar-fretboard { display: grid; gap: 5px; overflow-x: auto; padding-bottom: 6px; }
+.fretboard-row { display: grid; grid-template-columns: 58px minmax(440px, 1fr); align-items: center; gap: 8px; }
+.fretboard-string-label { font-size: 11px; font-weight: 700; color: var(--muted, #6f6a60); white-space: nowrap; }
+.fretboard-cells { display: grid; grid-template-columns: repeat(13, minmax(30px, 1fr)); gap: 4px; }
+.fretboard-head span { text-align: center; font-size: 10px; color: var(--muted, #6f6a60); }
+.guitar-fret { min-height: 32px; border: 1px solid var(--line, #e4dfd4); border-radius: 8px; background: #fffdf8; color: #3d3a33; font: 700 11px/1 inherit; cursor: pointer; }
+.guitar-fret:hover { border-color: #b9aa8b; }
+.guitar-fret.is-target { border-color: #d8962c; background: #fff3d8; box-shadow: inset 0 0 0 1px #d8962c; }
+.guitar-fret.is-hit { border-color: #2c8c54; background: #dcf5e5; color: #14532d; }
+.guitar-fret.is-selected, .guitar-fret.active { border-color: #2463a8; background: #dcecff; color: #163b68; box-shadow: inset 0 0 0 1px #2463a8; }
+.guitar-fret.is-target.is-hit { border-color: #2c8c54; background: #dcf5e5; }
+.violin-fretboard .fretboard-cells { grid-template-columns: repeat(9, minmax(42px, 1fr)); }
+.violin-fretboard .fretboard-row { grid-template-columns: 58px minmax(380px, 1fr); }
+.violin-pos { display: grid; gap: 1px; line-height: 1.1; }
+.violin-pos small { font-size: 9px; font-weight: 500; color: var(--muted, #6f6a60); }
+.tab-wrap { margin-top: 10px; }
+.tab-scroll { overflow-x: auto; padding: 2px 2px 10px; }
+.tab-measures { display: flex; gap: 12px; width: max-content; }
+.tab-measure { position: relative; flex: 0 0 336px; width: 336px; height: 140px; border: 1px solid var(--line, #e4dfd4); border-radius: 12px; background: #fffdf8; box-shadow: 0 2px 8px rgba(40, 32, 18, .05); }
+.tab-measure-number { position: absolute; top: 7px; left: 12px; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted, #6f6a60); }
+.tab-lines { position: absolute; left: 10px; right: 10px; top: 28px; height: 90px; background: repeating-linear-gradient(to bottom, #b8ad99 0 1px, transparent 1px 18px); pointer-events: none; }
+.tab-event { position: absolute; top: 28px; transform: translateX(-50%); }
+.tab-fret { position: relative; height: 18px; display: flex; align-items: center; justify-content: center; min-width: 15px; padding: 0 2px; border-radius: 3px; background: #fffdf8; font: 700 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: #2f2b24; white-space: nowrap; }
+.tab-event.is-target .tab-fret { background: #fff0cc; color: #8a5200; box-shadow: 0 0 0 1px #d8962c; }
+.tab-event.is-hit .tab-fret { background: #d7f3e2; color: #14532d; box-shadow: 0 0 0 1px #2c8c54; }
+.tab-fret.out { color: #b42318; }
+.tab-empty { padding: 14px; color: var(--muted, #6f6a60); font-size: 13px; }
+.chord-diagram-grid { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+.chord-diagram { margin: 0; width: 112px; padding: 8px 6px 7px; border: 1px solid var(--line, #e4dfd4); border-radius: 11px; background: #fffdf8; text-align: center; }
+.chord-diagram svg { width: 86px; height: 104px; display: block; margin: 2px auto 4px; }
+.chord-diagram figcaption { font-weight: 700; font-size: 13px; }
+.chord-diagram small { display: block; margin-top: 2px; font-size: 10px; color: var(--muted, #6f6a60); line-height: 1.25; }
+.guitar-chord-section { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--line, #e4dfd4); border-radius: 12px; background: rgba(255, 253, 248, .6); }
+.guitar-chord-section h3 { margin: 0; font: 700 15px var(--display, Georgia, serif); }
+.song-preview-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.song-view-toggle { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--line, #e4dfd4); border-radius: 10px; background: #fffdf8; }
+.song-view-toggle .button { min-height: 30px; padding: 0 10px; border: 0; box-shadow: none; }
+.song-view-toggle .button.active { background: #243b32; color: #fff; }
+.flute-fingering-card { padding: 14px; }
+.flute-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 10px; font-size: 11px; color: var(--muted, #6f6a60); }
+.flute-chart-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); gap: 8px; max-height: 390px; overflow-y: auto; padding-right: 4px; }
+.flute-note-card { border: 1px solid var(--line, #e4dfd4); border-radius: 10px; background: #fffdf8; padding: 8px 9px; cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.flute-note-card:hover { border-color: #b9aa8b; }
+.flute-note-card.is-target { border-color: #d8962c; background: #fff3d8; box-shadow: inset 0 0 0 1px #d8962c; }
+.flute-note-card.is-hit { border-color: #2c8c54; background: #dcf5e5; }
+.flute-note-card.is-selected, .flute-note-card.active { border-color: #2463a8; background: #dcecff; box-shadow: inset 0 0 0 1px #2463a8; }
+.flute-note-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin-bottom: 6px; }
+.flute-note-head strong { font-size: 13px; }
+.flute-note-head small { font-size: 10px; color: var(--muted, #6f6a60); text-align: right; }
+.flute-keys { display: flex; flex-wrap: wrap; gap: 4px; }
+.flute-key { width: 21px; height: 21px; display: inline-grid; place-items: center; border-radius: 50%; border: 1px solid #cfc5b2; background: #f4efe4; font: 700 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: #5d574b; }
+.flute-key.pressed { border-color: #1e6b46; background: #1e6b46; color: #fff; }
+.finger-cell { font-size: 11px; white-space: nowrap; }
+@media (max-width: 720px) {
+  .instrument-detection { grid-template-columns: 1fr; }
+  .guitar-controls { display: grid; grid-template-columns: 1fr 1fr; }
+  .guitar-controls select { width: 100%; }
+  .fretboard-row { grid-template-columns: 50px minmax(440px, 1fr); }
+  .guitar-chart-head { align-items: flex-start; flex-direction: column; }
+  .tab-measure { flex-basis: 300px; width: 300px; }
+  .song-preview-actions { width: 100%; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
   .job-progress-track > span { transition: none; }

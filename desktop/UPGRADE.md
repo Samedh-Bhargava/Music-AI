@@ -1,4 +1,4 @@
-# Upgrade Sonora Desktop to version 1.2.0
+# Upgrade Sonora Desktop to version 1.2.1
 
 This guide replaces an older Sonora desktop app or source checkout with the new version. The new version keeps the same app id (`com.sonora.musicstudio`), so your saved scores stay in the app profile when you install over the old app.
 
@@ -34,7 +34,7 @@ npm run build:linux    # Linux
 ```
 
 - `npm run build:python` creates `desktop/python/dist/` with the local Python runtime, including the updated OMR, ffprobe lookup, and song analysis server code.
-- This version adds the Practice Loop & Follow Metronome, Guided Note Coach, and Chord Trainer. The desktop app now allows Web MIDI permission so a connected MIDI keyboard works with the coach and chord trainer.
+- This version adds instrument detection, the guitar workspace, and instrument-specific fingering. Analyze now defaults to Auto-detect, and the new server modules `instruments.py` and `instrument_fingering.py` are included. The desktop static bundle includes `instruments.js`. The Practice Loop, Guided Note Coach, Chord Trainer, and Web MIDI permission from 1.2.0 are also included.
 - The build command runs `npm run sync:web` first. It copies the current website and `server/` into `desktop/`.
 - Build the Windows installer on Windows and the macOS disk image on macOS. The Linux AppImage builds on Linux.
 - Output files go to `desktop/dist/`:
@@ -84,9 +84,10 @@ Do not delete the old app profile or browser site data. The profile stores your 
 
 1. Start Sonora and open **Studio → Analyze**.
 2. Choose **Audio**, upload a WAV or MP3 file, and run the analysis. The upload should not show "ffprobe is unavailable". On Windows, Sonora now checks WinGet packages such as `Gyan.FFmpeg*` and the usual install folders. If ffmpeg is in a custom folder, set `SONORA_FFPROBE_BIN` and `SONORA_FFMPEG_BIN` to the full `ffprobe.exe` and `ffmpeg.exe` paths.
-3. Open **Songs**. In **Upload a song**, pick a full song (with or without vocals), choose an instrument, and press **Analyze song**. After the job finishes, check **Play song**, the chord chart, Easy / Medium / Hard, the instrument buttons, and **Play arrangement**.
+3. Open **Songs**. In **Upload a song**, pick a full song (with or without vocals), keep **Auto-detect** or choose an instrument, and press **Analyze song**. After the job finishes, check the instrument guess card and change the instrument if needed. For Guitar, check the chord shapes, TAB / Staff switch, tuning, and capo. Then check **Play song**, the chord chart, Easy / Medium / Hard, the instrument buttons, and **Play arrangement**.
 4. In **Search songs**, search for a public recording, choose a track, preview it, and press **Get chords & modes** to test the full-song path.
-5. Open **Studio** again and check that dense measure cards keep the same width and fit their notes inside the box.
+5. Open **Practice** with a Guitar, Violin, or Flute score. Check the Guitar TAB and fretboard, the Violin fingerboard, or the Flute key chart, and check that these screens do not show a piano keyboard.
+6. Open **Studio** again and check that dense measure cards keep the same width and fit their notes inside the box.
 
 Full-song transcription with vocals is an estimate. Check the notes and chords by ear. For better note accuracy, use a clear single-instrument recording and set the tempo and meter in Analyze.
 

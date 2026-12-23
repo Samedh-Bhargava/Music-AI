@@ -138,7 +138,7 @@
             </select>
           </label>
           <label class="setting-wide">Instrument
-            <select id="analysis-instrument"><option>Piano</option><option>Guitar</option><option>Violin</option><option>Flute</option><option>Other</option></select>
+            <select id="analysis-instrument"><option value="Auto" selected>Auto-detect</option><option>Piano</option><option>Guitar</option><option>Violin</option><option>Flute</option><option>Other</option></select>
           </label>
           <label>Tempo · BPM<input id="analysis-tempo" type="number" min="1" max="300" value="120"></label>
           <label>Time signature
@@ -150,6 +150,7 @@
           <span><b>Piano:</b> grand staff, two staves, fingers 1–5.</span>
           <span><b>Guitar:</b> sounds one octave below written pitch.</span>
           <span><b>Violin:</b> G3–E7. <b>Flute:</b> C4–C7.</span>
+          <span><b>Auto-detect:</b> guesses the instrument and the lead instrument in a full mix.</span>
           <span>Clear, single-instrument recordings give the cleanest notes.</span>
         </div>
       </section>
@@ -201,6 +202,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <script src="/static/site.js" defer></script>
   <script src="/static/notation.js" defer></script>
+  <script src="/static/instruments.js" defer></script>
   <script src="/static/practice.js" defer></script>
   <script src="/static/app.js" defer></script>
 </body>

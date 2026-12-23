@@ -33,6 +33,8 @@ try:
     from .config import Settings, get_settings, reset_settings_cache
     from .jobs import JobHandle, QueueFullError, get_job_queue, reset_job_queue
     from .music_fidelity import estimate_key, estimate_meter, estimate_tempo, quantize_note, spell_midi_pitch
+    from .instruments import ANALYSIS_INSTRUMENTS, PLAYBACK_SOUNDS, detect_instrument, playback_sound_for, resolve_instrument
+    from .instrument_fingering import apply_instrument_fingering
     from .hand_assignment import apply_hand_assignments, assign_hands
     from .fingering import apply_fingering, recommend_fingering
     from .score_preprocessing import preprocess_score_image
@@ -53,6 +55,8 @@ except ImportError:  # Running as a script (desktop bundle or `python server/mai
     from server.config import Settings, get_settings, reset_settings_cache
     from server.jobs import JobHandle, QueueFullError, get_job_queue, reset_job_queue
     from server.music_fidelity import estimate_key, estimate_meter, estimate_tempo, quantize_note, spell_midi_pitch
+    from server.instruments import ANALYSIS_INSTRUMENTS, PLAYBACK_SOUNDS, detect_instrument, playback_sound_for, resolve_instrument
+    from server.instrument_fingering import apply_instrument_fingering
     from server.hand_assignment import apply_hand_assignments, assign_hands
     from server.fingering import apply_fingering, recommend_fingering
     from server.score_preprocessing import preprocess_score_image
@@ -522,18 +526,25 @@ def parse_musicxml(data: bytes, fallback_title: str, *, dedupe_omr_notes: bool =
             cleaned_notes.append(note)
         notes = cleaned_notes
 
-    hand_result = assign_hands(notes)
-    hand_notes = apply_hand_assignments(notes, hand_result)
-    for hand_assignment, note in zip(hand_result["assignments"], hand_notes):
-        if hand_assignment.get("hand"):
-            note["hand"] = hand_assignment["hand"]
-    fingering_result = recommend_fingering(hand_notes, respect_existing=True)
-    final_notes = apply_fingering(hand_notes, fingering_result)
+    if instrument == "Piano":
+        hand_result = assign_hands(notes)
+        hand_notes = apply_hand_assignments(notes, hand_result)
+        for hand_assignment, note in zip(hand_result["assignments"], hand_notes):
+            if hand_assignment.get("hand"):
+                note["hand"] = hand_assignment["hand"]
+        fingering_result = recommend_fingering(hand_notes, respect_existing=True)
+        final_notes = apply_fingering(hand_notes, fingering_result)
+    else:
+        final_notes = apply_instrument_fingering(notes, instrument)
+        for note in final_notes:
+            note["hand"] = "R"
+            note["staffNumber"] = "1"
     score: dict[str, Any] = {
         "schemaVersion": 2,
         "title": title[:100] or "Recognized score",
         "composer": composer[:100],
         "instrument": instrument,
+        "playbackSound": playback_sound_for(instrument),
         "tempo": tempo,
         "meter": f"{numerator}/{denominator}",
         "key": key,
@@ -909,6 +920,12 @@ def transcribe_audio(
         {"start": float(start), "end": float(end)}
         for start, end, _midi_pitch, _velocity, _bends in events
     ]
+    detection = detect_instrument([
+        {"start": float(start), "end": float(end), "pitch": int(midi_pitch)}
+        for start, end, midi_pitch, _velocity, _bends in events
+        if 0 <= int(midi_pitch) <= 127
+    ])
+    resolved_instrument = resolve_instrument(instrument, detection)
 
     # Auto-detect tempo and meter when the caller did not supply them.
     detected_tempo = tempo
@@ -1015,12 +1032,18 @@ def transcribe_audio(
     # Infer articulations/pedal from acoustic properties for audio/video sources.
     notes = _infer_articulations_from_audio(notes, detected_tempo)
 
-    hand_result = assign_hands(notes)
-    hand_notes = apply_hand_assignments(notes, hand_result)
-    fingering_result = recommend_fingering(hand_notes)
-    final_notes = apply_fingering(hand_notes, fingering_result)
-    for note in final_notes:
-        note["staffNumber"] = "2" if note.get("hand") == "L" else "1"
+    if resolved_instrument == "Piano":
+        hand_result = assign_hands(notes)
+        hand_notes = apply_hand_assignments(notes, hand_result)
+        fingering_result = recommend_fingering(hand_notes)
+        final_notes = apply_fingering(hand_notes, fingering_result)
+        for note in final_notes:
+            note["staffNumber"] = "2" if note.get("hand") == "L" else "1"
+    else:
+        final_notes = apply_instrument_fingering(notes, resolved_instrument)
+        for note in final_notes:
+            note["hand"] = "R"
+            note["staffNumber"] = "1"
 
     highest_note_measure = max(note["measure"] for note in notes)
     duration_measure_count = 1
@@ -1031,7 +1054,9 @@ def transcribe_audio(
         "schemaVersion": 2,
         "title": title[:100] or source.stem[:100] or "Audio transcription",
         "composer": "",
-        "instrument": instrument,
+        "instrument": resolved_instrument,
+        "playbackSound": playback_sound_for(resolved_instrument),
+        "instrumentDetection": detection,
         "tempo": detected_tempo,
         "meter": detected_meter,
         "tempoConfidence": tempo_confidence,
@@ -1041,7 +1066,7 @@ def transcribe_audio(
         "keys": [{"measure": 1, "beat": 0, "key": detected_key}],
         "meters": [{"measure": 1, "beat": 0, "meter": detected_meter}],
         "tempos": [{"measure": 1, "beat": 0, "tempo": detected_tempo}],
-        "parts": [{"id": "P1", "name": instrument}],
+        "parts": [{"id": "P1", "name": resolved_instrument}],
         "measureCount": max(highest_note_measure, duration_measure_count),
         "notes": final_notes,
         "reviewFlags": (
@@ -1385,7 +1410,7 @@ async def create_job(
     queue = get_job_queue()
     if kind not in {"score", "audio", "video"}:
         raise _job_error("Choose a supported analysis type.")
-    if kind in {"audio", "video"} and instrument not in {"Piano", "Guitar", "Violin", "Flute", "Other"}:
+    if kind in {"audio", "video"} and instrument not in ANALYSIS_INSTRUMENTS:
         raise _job_error("Choose a supported instrument.")
     allowed = {"score": ALLOWED_IMAGE, "audio": ALLOWED_AUDIO, "video": ALLOWED_VIDEO}[kind]
     filename = file.filename or "upload"
@@ -1482,7 +1507,7 @@ async def analyze_audio(
     meter: str | None = Form(default=None, pattern=r"^\d+/\d+$"),
     instrument: str = Form(default="Piano", max_length=30),
 ) -> dict[str, Any]:
-    if instrument not in {"Piano", "Guitar", "Violin", "Flute", "Other"}:
+    if instrument not in ANALYSIS_INSTRUMENTS:
         raise HTTPException(status_code=422, detail="Choose a supported instrument.")
     settings = get_settings()
     path, temporary = await _save_upload(file, ALLOWED_AUDIO, settings)
@@ -1508,7 +1533,7 @@ async def analyze_video(
     meter: str | None = Form(default=None, pattern=r"^\d+/\d+$"),
     instrument: str = Form(default="Piano", max_length=30),
 ) -> dict[str, Any]:
-    if instrument not in {"Piano", "Guitar", "Violin", "Flute", "Other"}:
+    if instrument not in ANALYSIS_INSTRUMENTS:
         raise HTTPException(status_code=422, detail="Choose a supported instrument.")
     settings = get_settings()
     path, temporary = await _save_upload(file, ALLOWED_VIDEO, settings)
@@ -1775,7 +1800,7 @@ async def transcribe_youtube(
         raise HTTPException(status_code=422, detail="Confirm that you own or are authorized to analyze this YouTube video.")
     if not settings.ytdlp_enabled:
         raise HTTPException(status_code=503, detail="YouTube downloading is turned off on this Sonora server. Upload the audio or video file instead.")
-    if instrument not in {"Piano", "Guitar", "Violin", "Flute", "Other"}:
+    if instrument not in ANALYSIS_INSTRUMENTS:
         raise HTTPException(status_code=422, detail="Choose a supported instrument.")
     try:
         video_id, canonical = _validated_youtube_video_id(url)
@@ -1859,7 +1884,7 @@ async def analyze_archive_song(
     """Queue a song analysis job for an Internet Archive audio track."""
     settings = get_settings()
     queue = get_job_queue()
-    if instrument not in {"Piano", "Guitar", "Violin", "Flute", "Other"}:
+    if instrument not in ANALYSIS_INSTRUMENTS:
         raise _job_error("Choose a supported instrument.")
     if not stream_url.startswith("https://archive.org/download/"):
         stream_url = ""

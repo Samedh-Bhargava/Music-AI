@@ -1,5 +1,28 @@
 # Changelog
 
+## Desktop 1.2.1 — Instrument detection, guitar workspace, and instrument fingering (2026-12-23)
+
+- New instrument detection for audio and video analysis. Analyze defaults to
+  **Auto-detect**. The server guesses Piano, Guitar, Violin, Flute, or the lead
+  instrument of a full mix, and stores a confidence value. A guess card shows
+  the result and lets the user change the instrument. The choice sets the
+  playback sound, range checks, and practice charts.
+- New guitar workspace: chord diagrams, TAB with string and fret numbers, five
+  tunings (Standard, Drop D, DADGAD, Half step down, Open G), and a capo from
+  0 to 12 frets. It appears in Songs, the Practice section panel, and Guitar
+  practice. Guitar screens show a fretboard or TAB instead of a piano keyboard.
+- Violin, flute, and guitar notes now get their own fingering instead of piano
+  finger numbers. Violin notes show string, finger, and position. Flute notes
+  show the Boehm key chart from C4 to C7. Guitar notes show string and fret.
+  The Practice chart, Guided Coach, and Chord Trainer use the matching chart.
+- The desktop app is version 1.2.1. `desktop/server/`, `desktop/static/`, and
+  `desktop/index.html` match the web app, including the new
+  `static/instruments.js` module and server helper modules.
+- Added Node tests for guitar positions, chord shapes, TAB layout, violin and
+  flute charts, and note annotation. Added Python tests for detection, lead
+  selection, Auto resolution, guitar/violin/flute fingering, and MusicXML plus
+  transcription output. Measure boxes stay fixed and notes still do not overlap.
+
 ## Desktop 1.2.0 — Practice loop, guided coach, and chord trainer (2026-12-23)
 
 - New Practice Loop & Follow Metronome: choose a measure range and hand,
