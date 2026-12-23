@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, shell, dialog, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
@@ -277,6 +277,10 @@ async function createWindow() {
     },
     backgroundColor: '#f5f7f4',
   });
+
+  const allowedPermissions = new Set(['midi', 'midiSysex']);
+  mainWindow.webContents.session.setPermissionCheckHandler((_webContents, permission) => allowedPermissions.has(permission));
+  mainWindow.webContents.session.setPermissionRequestHandler((_webContents, permission, callback) => callback(allowedPermissions.has(permission)));
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);

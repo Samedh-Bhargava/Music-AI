@@ -1,5 +1,29 @@
 # Changelog
 
+## Desktop 1.2.0 — Practice loop, guided coach, and chord trainer (2026-12-23)
+
+- New Practice Loop & Follow Metronome: choose a measure range and hand,
+  repeat the passage, set a tempo override from 20 to 300 BPM, slow it down
+  or speed it up, start with a one-bar count-in, and hear a beat metronome
+  click with accents on beat one. The same loop and tempo controls appear in
+  the Studio play deck, and the playback status shows the loop pass number.
+- New Guided Note Coach: shows one note or chord at a time and waits for the
+  player. It accepts on-screen piano keys, computer keys (Z X C V B N M for
+  C4–B4 and Q W E R T Y U for C5–B5), and Web MIDI keyboards. It counts wrong
+  presses, grades first-try accuracy, handles skip and early finish, and
+  saves each run in local practice history across scores. The best percentage
+  appears on each score card.
+- New Chord Trainer game: 8-question build-the-chord rounds on the piano
+  keyboard. It shows the named chord, accepts any octave, gives feedback on
+  missing or extra keys, tracks score, streak, and best streak, and saves the
+  round accuracy to practice history.
+- The desktop app now allows Web MIDI permission for the coach and chord
+  trainer. `desktop/server/` and `desktop/static/` were synced with the web
+  app, and `desktop/index.html` loads the new `practice.js` module.
+- Added Node tests for loop plans, coach grading, chord parsing, and chord
+  rounds. Fixed measure boxes and the non-overlapping note layout are
+  unchanged.
+
 ## Desktop 1.1.0 — Songs, new UI, and media tool lookup (2026-12-23)
 
 - The desktop app now finds ffmpeg and ffprobe from `SONORA_FFMPEG_BIN`,

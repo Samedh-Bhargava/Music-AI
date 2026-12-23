@@ -1,4 +1,4 @@
-# Upgrade Sonora Desktop to version 1.1.0
+# Upgrade Sonora Desktop to version 1.2.0
 
 This guide replaces an older Sonora desktop app or source checkout with the new version. The new version keeps the same app id (`com.sonora.musicstudio`), so your saved scores stay in the app profile when you install over the old app.
 
@@ -34,6 +34,7 @@ npm run build:linux    # Linux
 ```
 
 - `npm run build:python` creates `desktop/python/dist/` with the local Python runtime, including the updated OMR, ffprobe lookup, and song analysis server code.
+- This version adds the Practice Loop & Follow Metronome, Guided Note Coach, and Chord Trainer. The desktop app now allows Web MIDI permission so a connected MIDI keyboard works with the coach and chord trainer.
 - The build command runs `npm run sync:web` first. It copies the current website and `server/` into `desktop/`.
 - Build the Windows installer on Windows and the macOS disk image on macOS. The Linux AppImage builds on Linux.
 - Output files go to `desktop/dist/`:

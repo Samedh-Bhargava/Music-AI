@@ -298,6 +298,7 @@ button.chord-chip:hover { border-color: #a9c8b7; background: #f2f8f4; }
 
 /* Practice */
 .practice-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, .65fr); gap: 16px; }
+.practice-layout > * { min-width: 0; }
 .practice-keyboard-slot { padding: 12px; }
 .piano-card { margin: 12px; }
 .piano-keyboard-scroll { overflow-x: auto; padding: 8px 0 12px; }
@@ -333,6 +334,66 @@ button.chord-chip:hover { border-color: #a9c8b7; background: #f2f8f4; }
 .practice-progress > span { display: block; width: 0; height: 100%; background: var(--green); transition: width .1s linear; }
 .practice-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
 .practice-how { display: block; margin-top: 3px; color: #7c8a80; font-size: 10.5px; font-style: normal; }
+.practice-tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 12px; background: #f5f2e9; }
+.practice-tab { min-height: 35px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer; font-size: 12px; font-weight: 600; }
+.practice-tab.active { background: #fffdf8; color: var(--green-dark); box-shadow: 0 2px 8px rgba(22,35,29,.08); }
+.practice-side { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.loop-strip { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 9px; padding: 12px 0 2px; border-top: 1px solid #e7e3d8; }
+.play-deck .loop-strip { border-top-color: rgba(255,255,255,.13); }
+.loop-label { flex: 1 0 100%; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; }
+.play-deck .loop-label { color: #cfe5d8; }
+.loop-strip label { display: grid; gap: 4px; color: var(--muted); font-size: 10.5px; font-weight: 600; }
+.play-deck .loop-strip label { color: #b7cfc2; }
+.loop-strip input[type=number] { width: 60px; height: 30px; padding: 0 6px; border: 1px solid var(--line); border-radius: 8px; background: #fffdf8; color: var(--ink-soft); font-size: 11.5px; }
+.play-deck .loop-strip input[type=number] { border-color: rgba(255,255,255,.16); background: rgba(255,255,255,.08); color: #eff8f2; }
+.loop-strip label.practice-loop { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; }
+.loop-strip label.practice-loop input { width: 14px; height: 14px; margin: 0; accent-color: var(--green); }
+.loop-summary { flex: 1 0 100%; color: var(--muted); font-size: 10.5px; line-height: 1.4; }
+.play-deck .loop-summary { color: #a9c4b6; }
+.practice-tempo-note { margin: 0; padding: 0 14px 12px; color: var(--muted); font-size: 11.5px; line-height: 1.5; }
+.practice-tempo-note span { color: var(--green-dark); font-weight: 700; }
+.practice-best { border-color: #b9d9c8 !important; background: #eaf5ee !important; color: #2c6a4c !important; font-weight: 700; }
+.progress-list { display: grid; gap: 8px; padding: 12px 14px 14px; }
+.progress-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 10px; border: 1px solid #ece8dd; border-radius: 10px; background: #fffdf8; }
+.progress-row div { display: grid; gap: 2px; min-width: 0; }
+.progress-row b { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.progress-row span { color: var(--muted); font-size: 10.5px; }
+.progress-row strong { color: var(--green-dark); font: 800 15px var(--display); }
+.coach-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.coach-card { overflow: hidden; }
+.coach-intro, .coach-result { padding: 20px 18px; }
+.coach-intro p, .coach-result p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+.coach-result h2 { margin: 6px 0 8px; font: 800 28px var(--display); color: var(--green-dark); }
+.coach-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+.coach-stats span { display: grid; gap: 3px; padding: 11px; border: 1px solid #e5e0d3; border-radius: 11px; background: #fffdf8; color: var(--muted); font-size: 10.5px; }
+.coach-stats b { color: var(--ink); font: 800 18px var(--display); }
+.coach-result .practice-empty-actions { justify-content: flex-start; }
+.coach-live { padding: 14px 16px 0; }
+.coach-progress-line { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 7px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.coach-stage-card { margin: 14px 16px 0; padding: 18px; border: 1px solid #cfe3d6; border-radius: 16px; background: linear-gradient(135deg, #f2faf5 0%, #fffdf8 80%); }
+.coach-pitches { display: flex; flex-wrap: wrap; gap: 10px; margin: 9px 0 10px; }
+.coach-pitch { padding: 8px 16px; border: 1px solid #9fc7b0; border-radius: 12px; background: #fffdf8; color: var(--green-dark); font: 800 28px var(--display); letter-spacing: -.5px; box-shadow: 0 3px 10px rgba(20,107,82,.08); }
+.coach-pitch.is-hit { border-color: var(--green); background: var(--green); color: #fff; }
+.coach-meta { margin: 0 0 8px; color: var(--muted); font-size: 11.5px; }
+.coach-wait { margin: 0 0 12px; color: var(--ink-soft); font-size: 13px; font-weight: 600; }
+.coach-feedback { margin: 0 0 12px; padding: 10px 12px; border: 1px solid #cfe3d6; border-radius: 10px; background: #eef7f1; color: #2c6448; font-size: 12px; line-height: 1.5; }
+.coach-feedback.wrong, .coach-feedback.error, .chord-feedback.warn { border-color: #efd9bd; background: #fbf2e3; color: #7b5828; }
+.coach-midi-status { margin: 12px 16px 0; padding: 9px 11px; border-radius: 10px; background: #f5f2e9; color: var(--muted); font-size: 11px; line-height: 1.45; }
+.coach-input-hint { margin: 0; padding: 12px 16px 16px; color: var(--muted); font-size: 11px; line-height: 1.55; }
+.coach-input-hint b { color: var(--ink-soft); }
+.chord-card { overflow: hidden; }
+.chord-trainer-stage { display: grid; justify-items: center; gap: 10px; padding: 22px 18px; text-align: center; }
+.chord-question { padding: 10px 26px; border: 1px solid #b8d8c6; border-radius: 16px; background: #f2faf5; color: var(--green-dark); font: 800 46px var(--display); letter-spacing: -1px; }
+.chord-question-hint { margin: 0; color: var(--muted); font-size: 12px; }
+.chord-picked { color: var(--muted); font-size: 12px; }
+.chord-picked b { color: var(--ink); }
+.chord-feedback { width: 100%; max-width: 560px; padding: 10px 12px; border: 1px solid #cfe3d6; border-radius: 10px; background: #eef7f1; color: #2c6448; font-size: 12px; line-height: 1.5; }
+.chord-feedback.ok { border-color: #cfe3d6; background: #eef7f1; color: #2c6448; }
+.piano-key.coach-target { z-index: 4; border-color: #d49a2f; background: #ffe8b8; box-shadow: 0 0 0 3px rgba(212,154,47,.25); }
+.piano-key.piano-black.coach-target { background: #8a5a12; color: #fff; }
+.piano-key.coach-hit { border-color: #3c8a5e; background: #9ad4ae; }
+.piano-key.chord-selected { border-color: #2f7f55; background: #86c59d; transform: translateY(3px); }
+.piano-key.piano-black.chord-selected { background: #2f8a5c; color: #fff; }
 .delete-message { margin: 0; font-size: 12px; line-height: 1.6; }
 
 /* Songs and chord workspace */
@@ -552,11 +613,12 @@ label.file-label { display: inline-flex; min-height: 40px; align-items: center; 
   .content { padding: 20px 14px 44px; }
   h1 { font-size: 28px; }
   .subtitle { font-size: 13px; }
-  .practice-layout, .discover-grid { grid-template-columns: 1fr; }
+  .practice-layout, .discover-grid { grid-template-columns: minmax(0, 1fr); }
   .score-scroll { max-height: 500px; padding: 12px; }
   .measure-grid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
   .notes-scroll { max-height: 340px; }
   .analysis-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .coach-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .song-notation-scroll .measure-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
   .analysis-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .review-hero-top { flex-direction: column; }
@@ -568,6 +630,7 @@ label.file-label { display: inline-flex; min-height: 40px; align-items: center; 
   .analysis-dialog { width: calc(100vw - 12px); }
   .analysis-body { padding: 16px; }
   .form-grid, .song-form-row { grid-template-columns: 1fr; }
+  .coach-controls { grid-template-columns: 1fr; }
   .analysis-settings .setting-wide, .analysis-check { grid-column: 1 / -1; }
   .file-drop-browse { display: none; }
   .playback-progress { padding: 0 14px 14px; }
