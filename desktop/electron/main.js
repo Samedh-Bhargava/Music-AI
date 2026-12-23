@@ -52,6 +52,51 @@ function getProjectRoot() {
   return isDev ? path.join(__dirname, '..', '..') : process.resourcesPath;
 }
 
+function mediaToolCandidates(name) {
+  const filename = process.platform === 'win32' ? `${name}.exe` : name;
+  const candidates = [];
+  const envNames = name === 'ffprobe' ? ['SONORA_FFPROBE_BIN', 'FFPROBE_BIN'] : ['SONORA_FFMPEG_BIN', 'FFMPEG_BIN'];
+  for (const key of envNames) {
+    const raw = process.env[key];
+    if (!raw) continue;
+    const cleaned = raw.replace(/^"|"$/g, '');
+    candidates.push(fs.existsSync(cleaned) && fs.statSync(cleaned).isDirectory() ? path.join(cleaned, filename) : cleaned);
+  }
+  const pathParts = String(process.env.PATH || '').split(path.delimiter).filter(Boolean);
+  for (const dir of pathParts) candidates.push(path.join(dir, filename));
+  const localAppData = process.env.LOCALAPPDATA;
+  if (process.platform === 'win32' && localAppData) {
+    candidates.push(path.join(localAppData, 'Microsoft', 'WinGet', 'Links', filename));
+    const packages = path.join(localAppData, 'Microsoft', 'WinGet', 'Packages');
+    try {
+      for (const pkg of fs.readdirSync(packages)) {
+        if (!pkg.toLowerCase().startsWith('gyan.ffmpeg')) continue;
+        const pkgDir = path.join(packages, pkg);
+        for (const child of fs.readdirSync(pkgDir)) {
+          if (!child.toLowerCase().startsWith('ffmpeg')) continue;
+          candidates.push(path.join(pkgDir, child, 'bin', filename));
+        }
+      }
+    } catch (_) { /* The WinGet package folder may not exist. */ }
+  }
+  for (const dir of ['C:\\ffmpeg\\bin', 'C:\\Program Files\\ffmpeg\\bin', 'C:\\Program Files\\FFmpeg\\bin']) {
+    if (process.platform === 'win32') candidates.push(path.join(dir, filename));
+  }
+  if (process.platform !== 'win32') {
+    candidates.push(path.join('/opt/homebrew/bin', filename), path.join('/usr/local/bin', filename), path.join('/usr/bin', filename));
+  }
+  return candidates;
+}
+
+function findMediaTool(name) {
+  for (const candidate of mediaToolCandidates(name)) {
+    try {
+      if (candidate && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate;
+    } catch (_) { /* Ignore unreadable PATH entries. */ }
+  }
+  return '';
+}
+
 function serverEnvironment(projectRoot) {
   const resources = isDev
     ? path.join(__dirname, '..', 'python', 'dist')
@@ -67,10 +112,15 @@ function serverEnvironment(projectRoot) {
   if (fs.existsSync(audiveris)) env.AUDIVERIS_BIN = audiveris;
   const tessdata = path.join(resources, 'tessdata');
   if (fs.existsSync(tessdata)) env.TESSDATA_PREFIX = tessdata;
+  const extraPath = [];
+  const ffmpeg = findMediaTool('ffmpeg');
+  const ffprobe = findMediaTool('ffprobe');
+  if (ffmpeg) { env.SONORA_FFMPEG_BIN = ffmpeg; extraPath.push(path.dirname(ffmpeg)); }
+  if (ffprobe) { env.SONORA_FFPROBE_BIN = ffprobe; extraPath.push(path.dirname(ffprobe)); }
   const bundledBin = process.platform === 'win32'
     ? path.join(resources, 'venv', 'Scripts')
     : path.join(resources, 'venv', 'bin');
-  env.PATH = `${bundledBin}${path.delimiter}${env.PATH || ''}`;
+  env.PATH = [...new Set([bundledBin, ...extraPath, ...(env.PATH || '').split(path.delimiter).filter(Boolean)])].join(path.delimiter);
   return env;
 }
 

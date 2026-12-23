@@ -1,4 +1,4 @@
-const CACHE_NAME = "sonora-shell-v14";
+const CACHE_NAME = "sonora-shell-v15";
 const APP_SHELL = [
   "/",
   "/studio",
@@ -38,9 +38,9 @@ self.addEventListener("fetch", event => {
   }
 
   if (url.pathname.startsWith("/static/")) {
-    event.respondWith(caches.match(request).then(cached => cached || fetch(request).then(response => {
+    event.respondWith(fetch(request).then(response => {
       if (response.ok) caches.open(CACHE_NAME).then(cache => cache.put(request, response.clone()));
       return response;
-    })));
+    }).catch(async () => (await caches.match(request)) || Response.error()));
   }
 });

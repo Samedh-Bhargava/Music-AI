@@ -1,5 +1,30 @@
 # Changelog
 
+## Desktop 1.1.0 — Songs, new UI, and media tool lookup (2026-12-23)
+
+- The desktop app now finds ffmpeg and ffprobe from `SONORA_FFMPEG_BIN`,
+  `SONORA_FFPROBE_BIN`, PATH, WinGet packages such as `Gyan.FFmpeg*`, and
+  common install folders. The local server resolves the same paths, so the
+  "ffprobe is unavailable" upload error no longer needs a manual PATH change.
+- New Songs workspace: upload a full song or search Internet Archive recordings,
+  preview the original track, get a chord chart, switch Easy / Medium / Hard,
+  choose Piano, Guitar, Violin, Flute, or Synth, play the synthesized
+  arrangement, and save a mode as a score. Uploaded audio is kept in the
+  browser's IndexedDB for replay; archive tracks stream from their source.
+- The web and desktop interfaces were rebuilt with a dark sidebar, a new
+  Analyze dialog, a redesigned studio, and a new playback deck.
+- The playback engine now uses one look-ahead scheduler with cleanup and a node
+  cap. Play, stop, restart, speed, volume, and song chord highlighting share
+  the same path.
+- Measure cards keep one fixed canvas width. Dense measures compress inside the
+  same box instead of widening it; overlapping marks are deduped and voices
+  get separate lanes.
+- The service worker cache version was bumped and static assets now use a
+  network-first strategy, so updated UI files load after an upgrade.
+- `desktop/server/` and `desktop/static/` were synced with the updated server
+  and web app. Rebuild the desktop installer for your OS as described in
+  `desktop/UPGRADE.md`.
+
 ## Desktop 1.0.2 — OMR measure cleanup (2026-12-20)
 
 - Score preprocessing keeps the full contrast range instead of clipping 1%

@@ -7,12 +7,12 @@
 
   /* Canvas geometry for one measure. The staff is drawn at a size that stays
      readable inside the studio grid and in print. */
-  const VIEW_WIDTH = 320;
+  const VIEW_WIDTH = 360;
   const VIEW_HEIGHT = 200;
-  const STAFF_LEFT = 30;
-  const STAFF_RIGHT = VIEW_WIDTH - 8;
-  const BEAT_LEFT = 58;
-  const BEAT_RIGHT = VIEW_WIDTH - 34;
+  const STAFF_LEFT = 34;
+  const STAFF_RIGHT = VIEW_WIDTH - 10;
+  const BEAT_LEFT = 68;
+  const BEAT_RIGHT = VIEW_WIDTH - 38;
   const BAR_LEFT_EDGE = STAFF_LEFT + 2;
   const BAR_RIGHT_EDGE = STAFF_RIGHT;
 
@@ -53,20 +53,9 @@
     return left + value / barBeats * (right - left);
   };
 
-  /* Widen a measure when it holds very short notes or accidentals, so 32nd
-     runs and dense chords keep a readable gap between noteheads. */
+  /* Every measure keeps the same canvas size. Dense measures compress their
+     marks inside that box instead of growing wider than the other measures. */
   function measureLayout(project, notes = [], rests = []) {
-    const barBeats = beatsInBar(project);
-    const baseBeatWidth = (BEAT_RIGHT - BEAT_LEFT) / barBeats;
-    const starts = [...new Set([...notes, ...rests].map(item => round(Number(item.beat) || 0, 4)))].sort((a, b) => a - b);
-    let minGap = Infinity;
-    for (let index = 1; index < starts.length; index++) {
-      const gap = starts[index] - starts[index - 1];
-      if (gap > .001) minGap = Math.min(minGap, gap);
-    }
-    const hasAccidentals = notes.some(note => pitchInfo(note.pitch)?.accidental);
-    const desiredGap = hasAccidentals ? 22 : 19;
-    const beatWidth = Math.min(240, Math.max(baseBeatWidth, Number.isFinite(minGap) ? desiredGap / minGap : baseBeatWidth));
     const zeroGrace = new Map();
     for (const note of notes) {
       if (!note.grace || (Number(note.beat) || 0) > .001) continue;
@@ -74,10 +63,9 @@
       zeroGrace.set(key, (zeroGrace.get(key) || 0) + 1);
     }
     const maxZeroGrace = Math.max(0, ...zeroGrace.values());
-    const beatLeft = BEAT_LEFT + maxZeroGrace * GRACE_GAP;
-    const beatRight = beatLeft + beatWidth * barBeats;
-    const width = Math.max(VIEW_WIDTH, Math.ceil(beatRight + (VIEW_WIDTH - BEAT_RIGHT)));
-    return { width, beatLeft, beatRight };
+    const graceRoom = Math.min(30, maxZeroGrace * 10);
+    const beatLeft = BEAT_LEFT + graceRoom;
+    return { width: VIEW_WIDTH, beatLeft, beatRight: BEAT_RIGHT };
   }
 
   const flagCount = duration => duration <= .07 ? 4 : duration <= .13 ? 3 : duration <= .26 ? 2 : duration <= .51 ? 1 : 0;
@@ -316,8 +304,9 @@
       graceGroups.get(key).push(event);
     }
     for (const group of graceGroups.values()) {
+      const gap = group.length > 3 ? 8 : GRACE_GAP;
       group.forEach((event, index) => {
-        event.graceOffset = -(group.length - index) * GRACE_GAP;
+        event.graceOffset = -(group.length - index) * gap;
         event.graceBeamGroup = group.length > 1 ? group : null;
       });
     }
@@ -351,7 +340,8 @@
       event.family = durationFamily(event.duration);
       event.x = beatX(project, event.beat, layout) + (event.graceOffset || 0);
       const laneVoices = beatVoices.get(`${event.staff.hand}|${event.beat}`);
-      event.laneOffset = laneVoices.length > 1 ? (laneVoices.indexOf(event.voice) - (laneVoices.length - 1) / 2) * 7 : 0;
+      const laneSpacing = !laneVoices || laneVoices.length <= 2 ? 10 : Math.min(13, 30 / Math.max(1, laneVoices.length - 1));
+      event.laneOffset = laneVoices.length > 1 ? (laneVoices.indexOf(event.voice) - (laneVoices.length - 1) / 2) * laneSpacing : 0;
 
       /* Seconds and unisons are displaced: within a cluster of adjacent
          staff steps, notes alternate left and right of the beat column. */
@@ -512,6 +502,8 @@
       beatTicks.push(`<line class="beat-tick" x1="${x}" y1="${bass.bottom - 2}" x2="${x}" y2="${bass.bottom}"/>`);
     }
     const events = buildEvents(project, notes, layout);
+    const onsetCount = new Set(events.filter(event => !event.grace).map(event => round(event.beat, 4))).size;
+    const dense = onsetCount > 16 || events.length > 24;
     const beams = beamGroups(events);
     const graceBeams = [...new Set(events.map(event => event.graceBeamGroup).filter(Boolean))];
     const beamed = new Set([...beams.flat(), ...graceBeams.flat()]);
@@ -519,7 +511,8 @@
 
     const noteSvg = events.map(event => {
       const staff = event.staff;
-      const headsSvg = event.heads.map(({ note, pitch, x, y }) => {
+      const extremeY = event.direction === "up" ? Math.min(...event.heads.map(head => head.y)) : Math.max(...event.heads.map(head => head.y));
+      const headsSvg = event.heads.map(({ note, pitch, x, y }, headIndex) => {
         const ledgerLines = [];
         for (let step = staff.baseStep + 10; step <= pitch.step; step += 2) {
           ledgerLines.push(`<line class="ledger-line" x1="${round(x - 7)}" y1="${round(noteY(step, staff))}" x2="${round(x + 7)}" y2="${round(noteY(step, staff))}"/>`);
@@ -538,9 +531,9 @@
         const above = event.direction === "up";
         const marks = noteNamesVisible ? "" : [
           showArticulations ? articulationSvg(note, x, y, above) : "",
-          showArticulations && articulationSet(note).has("fermata") ? fermataSvg(x, y, above) : "",
+          showArticulations && headIndex === 0 && articulationSet(note).has("fermata") ? fermataSvg(x, y, above) : "",
           showFingering ? fingeringSvg(note.finger, x, y, above) : "",
-          showDynamics ? dynamicSvg(note.dynamic, x, y, above) : ""
+          showDynamics && headIndex === 0 ? dynamicSvg(note.dynamic, event.x + event.laneOffset, extremeY, above) : ""
         ].join("");
         const summary = articulationSummary(note);
         const title = [
@@ -609,8 +602,7 @@
     const connections = connectionSvg(events, layout);
     const measureTitle = notes.map(note => note.pitch).join(", ");
     const staffJoin = `<line class="staff-join" x1="${STAFF_LEFT - 1}" y1="${treble.top}" x2="${STAFF_LEFT - 1}" y2="${bass.bottom}"/>`;
-    const widthClass = layout.width > 760 ? " xwide" : layout.width > 480 ? " wide" : "";
-    return `<article class="measure${widthClass}" data-measure="${measureNumber}"><div class="measure-top"><span>Measure ${measureNumber}</span><span>${escapeXml(project.meter)}</span></div><svg viewBox="0 0 ${layout.width} ${VIEW_HEIGHT}" role="img" aria-label="Measure ${measureNumber}: ${escapeXml(measureTitle || "rests")}">${clefSvg("G", 3, treble.top - 4, 50)}${clefSvg("F", 3, bass.top - 3, 42)}${staffLines(treble)}${staffLines(bass)}${staffJoin}${beatTicks.join("")}${beamSvg}${graceBeamSvg}${tupletSvg}${connections}${restsSvg}${noteSvg}<line class="bar-line" x1="${round(staffRight)}" y1="${treble.top}" x2="${round(staffRight)}" y2="${bass.bottom}"/></svg></article>`;
+    return `<article class="measure${dense ? " is-dense" : ""}" data-measure="${measureNumber}"><div class="measure-top"><span>Measure ${measureNumber}</span><span>${notes.length ? `${notes.length} note${notes.length === 1 ? "" : "s"}` : escapeXml(project.meter)}</span></div><svg class="score-svg" viewBox="0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Measure ${measureNumber}: ${escapeXml(measureTitle || "rests")}">${clefSvg("G", 3, treble.top - 4, 50)}${clefSvg("F", 3, bass.top - 3, 42)}${staffLines(treble)}${staffLines(bass)}${staffJoin}${beatTicks.join("")}${beamSvg}${graceBeamSvg}${tupletSvg}${connections}${restsSvg}${noteSvg}<line class="bar-line" x1="${round(staffRight)}" y1="${treble.top}" x2="${round(staffRight)}" y2="${bass.bottom}"/></svg></article>`;
   }
 
   return Object.freeze({

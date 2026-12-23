@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f7f4">
+  <meta name="theme-color" content="#f3f0e8">
   <meta name="description" content="Create, edit, play, and export music scores in your browser.">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
@@ -12,7 +12,7 @@
   <title>Sonora — Music score studio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
@@ -20,7 +20,7 @@
     <aside class="sidebar" aria-label="Main navigation">
       <a class="brand" href="#" aria-label="Sonora Studio home">
         <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M9 18V5l11-2v13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="6" cy="18" rx="3" ry="2.2" fill="currentColor"/><ellipse cx="17" cy="16" rx="3" ry="2.2" fill="currentColor"/></svg></span>
-        <span>sonora</span>
+        <span class="brand-text"><span>sonora</span><small>music studio</small></span>
       </a>
       <button class="new-button" type="button" data-action="new-project"><svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14m-7-7h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>New score</button>
       <div class="side-label">Workspace</div>
@@ -28,7 +28,7 @@
         <button class="nav-item active" type="button" data-view="studio" aria-label="Studio"><svg viewBox="0 0 24 24" fill="none"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10v7H4V5.5ZM14 4h4.5A1.5 1.5 0 0 1 20 5.5V9h-6V4ZM4 15h6v5H5.5A1.5 1.5 0 0 1 4 18.5V15ZM14 13h6v5.5a1.5 1.5 0 0 1-1.5 1.5H14v-7Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span>Studio</span></button>
         <button class="nav-item" type="button" data-view="library" aria-label="My scores"><svg viewBox="0 0 24 24" fill="none"><path d="M5 4.5h11.5L20 8v11.5H5V4.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M15.5 4.5V9H20M8 13h9M8 16h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>My scores</span></button>
         <button class="nav-item" type="button" data-view="practice" aria-label="Practice"><svg viewBox="0 0 24 24" fill="none"><path d="M9 18V5l11-2v13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="6" cy="18" rx="3" ry="2.2" fill="currentColor"/><ellipse cx="17" cy="16" rx="3" ry="2.2" fill="currentColor"/></svg><span>Practice</span></button>
-        <button class="nav-item" type="button" data-view="discover" aria-label="Discover"><svg viewBox="0 0 24 24" fill="none"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.6"/><path d="m16 16 4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Discover</span></button>
+        <button class="nav-item" type="button" data-view="songs" aria-label="Songs and chords"><svg viewBox="0 0 24 24" fill="none"><path d="M4 14.5V9l11-2.5v9.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7.5" cy="16.5" r="2.7" stroke="currentColor" stroke-width="1.6"/><circle cx="13.5" cy="14.5" r="2.2" stroke="currentColor" stroke-width="1.6"/><path d="M18.5 6.5v4M16.5 8.5h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>Songs</span></button>
       </nav>
       <div class="side-label">Recent scores</div>
       <div class="side-projects" id="recent-projects"></div>
@@ -36,7 +36,7 @@
     </aside>
     <main>
       <header class="topbar">
-        <div class="crumb">Sonora&nbsp; / &nbsp;<b id="breadcrumb">Studio</b></div>
+        <div class="crumb"><span>Sonora</span><i>/</i><b id="breadcrumb">Studio</b></div>
         <div class="top-actions">
           <span class="save-state" id="save-state" role="status">Saved on this device</span>
           <span class="ai-status offline" id="ai-status">Local AI offline</span>
@@ -49,25 +49,30 @@
       <div class="content" id="view-root"></div>
     </main>
   </div>
+
   <dialog id="project-dialog">
     <form id="project-form">
-      <div class="dialog-head"><h2>Create a score</h2><button class="icon-button" type="button" data-action="close-dialog" aria-label="Close">×</button></div>
+      <div class="dialog-head"><div><h2>Create a score</h2><p class="dialog-subtitle">Start a blank canvas for notes, chords, or an import.</p></div><button class="icon-button" type="button" data-action="close-dialog" aria-label="Close">×</button></div>
       <div class="dialog-body">
-        <label>Score title<input id="new-title" name="title" maxlength="100" required value="Untitled score"></label>
-        <label>Instrument<select id="new-instrument" name="instrument"><option value="Piano">Piano</option><option value="Guitar">Guitar</option><option value="Violin">Violin</option><option value="Flute">Flute</option><option value="Other">Other / ensemble</option></select></label>
-        <p class="dialog-help">Start with an empty score. Add notes by hand, or import a MusicXML or Sonora JSON file.</p>
+        <div class="form-grid">
+          <label>Score title<input id="new-title" name="title" maxlength="100" required value="Untitled score"></label>
+          <label>Instrument<select id="new-instrument" name="instrument"><option value="Piano">Piano</option><option value="Guitar">Guitar</option><option value="Violin">Violin</option><option value="Flute">Flute</option><option value="Other">Other / ensemble</option></select></label>
+        </div>
+        <p class="dialog-help">Start with an empty score. Add notes by hand, import MusicXML or Sonora JSON, or use Analyze for a page or recording.</p>
         <div class="error-text" id="project-error" role="status"></div>
       </div>
       <div class="dialog-foot"><button class="button" type="button" data-action="close-dialog">Cancel</button><button class="button primary" type="submit">Create score</button></div>
     </form>
   </dialog>
+
   <dialog id="delete-dialog">
-    <div class="dialog-head"><h2>Delete this score?</h2><button class="icon-button" type="button" data-action="cancel-delete" aria-label="Close">×</button></div>
+    <div class="dialog-head"><div><h2>Delete this score?</h2><p class="dialog-subtitle">This removes the score from your library.</p></div><button class="icon-button" type="button" data-action="cancel-delete" aria-label="Close">×</button></div>
     <div class="dialog-body"><p class="delete-message" id="delete-message">This score will be removed from this browser.</p><p class="dialog-help">This cannot be undone. Export a Sonora backup first if you want to keep a copy.</p></div>
     <div class="dialog-foot"><button class="button" type="button" data-action="cancel-delete">Keep score</button><button class="button danger" type="button" data-action="confirm-delete">Delete score</button></div>
   </dialog>
+
   <dialog id="cloud-dialog">
-    <div class="dialog-head"><h2>Account &amp; cloud scores</h2><button class="icon-button" type="button" data-action="close-dialog" aria-label="Close">×</button></div>
+    <div class="dialog-head"><div><h2>Account &amp; cloud scores</h2><p class="dialog-subtitle">Sync your score library across devices.</p></div><button class="icon-button" type="button" data-action="close-dialog" aria-label="Close">×</button></div>
     <div class="dialog-body">
       <p class="dialog-help">Create or sign in to a Sonora account to sync scores across your devices. This email/password account is separate from your Supabase dashboard login.</p>
       <section class="analysis-section">
@@ -91,26 +96,39 @@
     </div>
     <div class="dialog-foot"><button class="button" type="button" data-action="close-dialog">Done</button></div>
   </dialog>
+
   <dialog id="analysis-dialog" class="analysis-dialog">
-    <div class="dialog-head"><div><h2>Analyze with local AI</h2><p class="dialog-subtitle">Turn a page, PDF, or recording into an editable score.</p></div><button class="icon-button" type="button" data-action="close-dialog" aria-label="Close">×</button></div>
-    <div class="dialog-body">
-      <p class="dialog-help">Sonora reads printed notation or detects notes from audio. Notes include fingering, dynamics, ties, holds, and slurs where the source provides them. Always review the result before you export.</p>
+    <div class="dialog-head analysis-head">
+      <div>
+        <span class="eyebrow">Local AI workspace</span>
+        <h2>Analyze a page or recording</h2>
+        <p class="dialog-subtitle">Choose an input, set timing, then review the editable result.</p>
+      </div>
+      <button class="icon-button" type="button" data-action="close-dialog" aria-label="Close">×</button>
+    </div>
+    <div class="dialog-body analysis-body">
       <ol class="analysis-steps" aria-label="How analysis works">
-        <li class="analysis-step"><b>1</b><span>Choose input</span></li>
-        <li class="analysis-step"><b>2</b><span>Set tempo &amp; meter</span></li>
-        <li class="analysis-step"><b>3</b><span>Review the score</span></li>
-        <li class="analysis-step"><b>4</b><span>Edit &amp; export</span></li>
+        <li class="analysis-step active"><b>1</b><span><strong>Choose input</strong><small>Score, audio, or video</small></span></li>
+        <li class="analysis-step"><b>2</b><span><strong>Timing</strong><small>Auto or manual</small></span></li>
+        <li class="analysis-step"><b>3</b><span><strong>Review</strong><small>Check flags and notes</small></span></li>
+        <li class="analysis-step"><b>4</b><span><strong>Edit &amp; export</strong><small>Refine in Studio</small></span></li>
       </ol>
       <section class="analysis-section analysis-upload" aria-label="Input file">
-        <h3>1 · Choose your file</h3>
+        <div class="analysis-section-head"><h3>Choose your file</h3><div class="kind-tabs" role="group" aria-label="Input type">
+          <button class="kind-tab active" type="button" data-action="analysis-kind-tab" data-kind="score">Score</button>
+          <button class="kind-tab" type="button" data-action="analysis-kind-tab" data-kind="audio">Audio</button>
+          <button class="kind-tab" type="button" data-action="analysis-kind-tab" data-kind="video">Video</button>
+        </div></div>
         <label class="file-drop" for="analysis-file">
           <span class="file-drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 16V5m0 0L8 9m4-4 4 4M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-          <span class="file-drop-text"><b id="analysis-file-label">Choose score image, PDF, or MusicXML</b><small id="analysis-file-hint">PNG, JPG, PDF, MusicXML · or switch to audio or video below</small></span>
+          <span class="file-drop-text"><b id="analysis-file-label">Choose score image, PDF, or MusicXML</b><small id="analysis-file-hint">PNG, JPG, PDF, MusicXML · or switch to audio or video</small></span>
+          <span class="file-drop-browse">Browse</span>
           <input id="analysis-file" type="file" accept="image/*,.pdf,.xml,.musicxml">
         </label>
+        <p class="dialog-help">Sonora reads printed notation or detects notes from audio. Notes include fingering, dynamics, ties, holds, and slurs where the source provides them. Always review the result before you export.</p>
       </section>
       <section class="analysis-section" aria-label="Analysis settings">
-        <h3>2 · Input and timing</h3>
+        <h3>Input and timing</h3>
         <div class="analysis-settings">
           <label class="setting-wide">Input type
             <select id="analysis-kind">
@@ -150,8 +168,9 @@
     </div>
     <div class="dialog-foot"><button class="button" type="button" data-action="close-dialog">Close</button></div>
   </dialog>
+
   <dialog id="import-dialog">
-    <div class="dialog-head"><h2>Import a score</h2><button class="icon-button" type="button" data-action="close-dialog" aria-label="Close">×</button></div>
+    <div class="dialog-head"><div><h2>Import a score</h2><p class="dialog-subtitle">Read a file in this browser, or add notes from a sequence.</p></div><button class="icon-button" type="button" data-action="close-dialog" aria-label="Close">×</button></div>
     <div class="dialog-body">
       <p class="dialog-help">Import an uncompressed MusicXML (.musicxml or .xml) score, or a Sonora JSON backup. These files are read in this browser and are not uploaded. Use <b>Analyze</b> for score images/PDFs or audio.</p>
       <label class="file-label">Choose MusicXML or JSON file<input id="import-file" type="file" accept=".musicxml,.xml,.json,application/vnd.recordare.musicxml+xml,application/json"></label>
@@ -162,18 +181,23 @@
     </div>
     <div class="dialog-foot"><button class="button" type="button" data-action="close-dialog">Cancel</button><button class="button primary" type="button" data-action="import-sequence">Add notes</button></div>
   </dialog>
+
   <dialog id="export-dialog">
-    <div class="dialog-head"><h2>Export your score</h2><button class="icon-button" type="button" data-action="close-dialog" aria-label="Close">×</button></div>
+    <div class="dialog-head"><div><h2>Export your score</h2><p class="dialog-subtitle">Take it to another editor, print it, or keep a backup.</p></div><button class="icon-button" type="button" data-action="close-dialog" aria-label="Close">×</button></div>
     <div class="dialog-body">
       <p class="dialog-help">Download a print-ready score sheet, or choose an editable format. MusicXML preserves notation data for score editors; MIDI preserves note pitches and timing.</p>
-      <button class="button primary" type="button" data-action="export-score-sheet">Download score sheet (.svg)</button>
-      <button class="button" type="button" data-action="export-musicxml">Download MusicXML (.musicxml)</button>
-      <button class="button" type="button" data-action="export-midi">Download MIDI (.mid)</button>
-      <button class="button" type="button" data-action="export-json">Download Sonora backup (.json)</button>
-      <button class="button" type="button" data-action="print">Print score / Save as PDF</button>
+      <div class="export-grid">
+        <button class="button primary" type="button" data-action="export-score-sheet">Download score sheet (.svg)</button>
+        <button class="button" type="button" data-action="export-musicxml">Download MusicXML (.musicxml)</button>
+        <button class="button" type="button" data-action="export-midi">Download MIDI (.mid)</button>
+        <button class="button" type="button" data-action="export-json">Download Sonora backup (.json)</button>
+        <button class="button" type="button" data-action="print">Print score / Save as PDF</button>
+      </div>
       <div class="error-text" id="export-error" role="status"></div>
     </div>
+    <div class="dialog-foot"><button class="button" type="button" data-action="close-dialog">Done</button></div>
   </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <script src="/static/site.js" defer></script>
   <script src="/static/notation.js" defer></script>

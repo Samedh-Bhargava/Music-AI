@@ -94,6 +94,22 @@ test("short runs beam and imported tuplets, ties, accidentals, and rests stay vi
   assert.match(svg, /class="score-rest"[^>]*>\uD834\uDD3E<\/text>/);
 });
 
+test("dense measures keep the same fixed width as open measures", () => {
+  const denseNotes = Array.from({ length: 16 }, (_, index) => note(index % 2 ? "F#5" : "C4", { id: `dense-${index}`, beat: index * 0.25, duration: 0.25, voice: "1" }));
+  const dense = renderMeasure(project, 1, denseNotes);
+  const open = renderMeasure(project, 2, [note("C4")]);
+  const wide = renderMeasure(project, 3, Array.from({ length: 4 }, (_, index) => note("G4", { id: `wide-${index}`, beat: index, duration: 1 })));
+  for (const svg of [dense, open, wide]) {
+    assert.match(svg, /viewBox="0 0 360 200"/, "every measure must use the same fixed canvas");
+    assert.doesNotMatch(svg, /class="measure[^"]*\b(wide|xwide)\b/);
+  }
+  assert.match(dense, /16 notes/);
+  const xs = [...dense.matchAll(/sprite-sixteenth" transform="translate\(([\d.]+)/g)].map(match => Number(match[1]));
+  assert.equal(xs.length, 16);
+  assert.ok(xs.every((x, index) => index === 0 || x - xs[index - 1] > 10), "dense notes must not overlap");
+  assert.ok(xs.at(-1) <= 352, "dense notes must stay inside the fixed measure canvas");
+});
+
 test("notation uses readable music-font clefs and contains no mojibake", () => {
   const svg = renderMeasure(project, 1, [note("Bb3")]);
   assert.match(svg, /Treble clef/);

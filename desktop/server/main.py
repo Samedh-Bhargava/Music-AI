@@ -36,6 +36,8 @@ try:
     from .hand_assignment import apply_hand_assignments, assign_hands
     from .fingering import apply_fingering, recommend_fingering
     from .score_preprocessing import preprocess_score_image
+    from .tooling import tool_available, tool_executable
+    from .songs import archive_song_tracks, chord_timeline, download_archive_track, search_archive_songs
     from .media import (
         MediaValidationError,
         check_content_signature,
@@ -54,6 +56,8 @@ except ImportError:  # Running as a script (desktop bundle or `python server/mai
     from server.hand_assignment import apply_hand_assignments, assign_hands
     from server.fingering import apply_fingering, recommend_fingering
     from server.score_preprocessing import preprocess_score_image
+    from server.tooling import tool_available, tool_executable
+    from server.songs import archive_song_tracks, chord_timeline, download_archive_track, search_archive_songs
     from server.media import (
         MediaValidationError,
         check_content_signature,
@@ -700,7 +704,7 @@ def extract_video_audio(source: Path, settings: Settings | None = None, workdir:
     settings = settings or get_settings()
     try:
         probe = run_guarded(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-show_entries", "stream=codec_type", "-of", "json", str(source)],
+            [tool_executable("ffprobe"), "-v", "error", "-show_entries", "format=duration", "-show_entries", "stream=codec_type", "-of", "json", str(source)],
             timeout=min(60.0, settings.ffmpeg_timeout_seconds),
             cwd=workdir or source.parent,
             output_limit_bytes=settings.subprocess_output_limit_bytes,
@@ -736,7 +740,7 @@ def extract_video_audio(source: Path, settings: Settings | None = None, workdir:
     audio_path = (workdir or source.parent) / f"{source.stem}.wav"
     try:
         result = run_guarded(
-            ["ffmpeg", "-nostdin", "-v", "error", "-i", str(source), "-vn", "-ac", "1", "-ar", "22050", "-c:a", "pcm_s16le", "-y", str(audio_path)],
+            [tool_executable("ffmpeg"), "-nostdin", "-v", "error", "-i", str(source), "-vn", "-ac", "1", "-ar", "22050", "-c:a", "pcm_s16le", "-y", str(audio_path)],
             timeout=settings.ffmpeg_timeout_seconds,
             cwd=workdir or source.parent,
             output_limit_bytes=settings.subprocess_output_limit_bytes,
@@ -925,7 +929,7 @@ def transcribe_audio(
     duration_seconds = 0.0
     try:
         duration_probe = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(source)],
+            [tool_executable("ffprobe"), "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(source)],
             capture_output=True,
             text=True,
             timeout=30,
@@ -1290,13 +1294,21 @@ async def health() -> dict[str, Any]:
     settings = get_settings()
     audiveris = shutil.which(os.getenv("AUDIVERIS_BIN", "audiveris")) is not None
     basic_pitch = importlib.util.find_spec("basic_pitch") is not None
-    video_tools = shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None
+    ffmpeg_ready = tool_available("ffmpeg")
+    ffprobe_ready = tool_available("ffprobe")
+    video_tools = ffmpeg_ready and ffprobe_ready
     return {
         "status": "ok",
         "models": {
             "score_ocr": {"available": audiveris, "engine": "Audiveris"},
             "audio_transcription": {"available": basic_pitch, "engine": "Spotify Basic Pitch"},
             "video_transcription": {"available": basic_pitch and video_tools, "engine": "FFmpeg + Spotify Basic Pitch"},
+        },
+        "mediaTools": {
+            "ffmpeg": ffmpeg_ready,
+            "ffprobe": ffprobe_ready,
+            "ffprobePath": tool_executable("ffprobe") if ffprobe_ready else None,
+            "ffmpegPath": tool_executable("ffmpeg") if ffmpeg_ready else None,
         },
         "search": {"musicbrainz": True, "internet_archive": True, "youtube_metadata": True},
         "youtube_download": {"enabled": settings.ytdlp_enabled},
@@ -1338,7 +1350,7 @@ async def _run_audio_job(
     handle.update("running", 10, "Listening to the recording and finding notes.")
     score, confidence = await run_in_threadpool(transcribe_audio, path, title, tempo, meter, instrument)
     handle.update("running", 90, "Placing the notes on the score.")
-    return {"score": score, "confidence": confidence, "source": {"kind": "audio", "filename": filename or path.name}}
+    return {"score": score, "confidence": confidence, "chords": chord_timeline(score), "source": {"kind": "audio", "filename": filename or path.name}}
 
 
 async def _run_video_job(
@@ -1350,7 +1362,7 @@ async def _run_video_job(
     handle.update("running", 35, "Listening to the recording and finding notes.")
     score, confidence = await run_in_threadpool(transcribe_audio, audio_path, title, tempo, meter, instrument)
     handle.update("running", 90, "Placing the notes on the score.")
-    return {"score": score, "confidence": confidence, "source": {"kind": "video", "filename": filename or path.name}}
+    return {"score": score, "confidence": confidence, "chords": chord_timeline(score), "source": {"kind": "video", "filename": filename or path.name}}
 
 
 @app.post("/api/jobs", dependencies=[Depends(require_authenticated_user)])
@@ -1806,6 +1818,94 @@ if not (ROOT / "index.html").is_file():
 
 
 LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
+
+
+@app.get("/api/songs/search", dependencies=[Depends(require_authenticated_user)])
+async def search_songs(
+    q: str = Query(min_length=2, max_length=120),
+    limit: int = Query(default=8, ge=1, le=20),
+) -> dict[str, Any]:
+    """Search Internet Archive for full-song recordings that can be played."""
+    try:
+        results = await search_archive_songs(q, limit)
+    except httpx.HTTPError as error:
+        raise HTTPException(status_code=502, detail=f"Song search failed: {str(error)[:200]}") from error
+    return {"query": q, "results": results}
+
+
+@app.get("/api/songs/tracks", dependencies=[Depends(require_authenticated_user)])
+async def song_tracks(identifier: str = Query(min_length=1, max_length=120)) -> dict[str, Any]:
+    """List playable audio tracks for an Internet Archive item."""
+    try:
+        return await archive_song_tracks(identifier)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except httpx.HTTPError as error:
+        raise HTTPException(status_code=502, detail=f"Could not load that Internet Archive item: {str(error)[:200]}") from error
+
+
+@app.post("/api/songs/analyze", dependencies=[Depends(require_authenticated_user)])
+async def analyze_archive_song(
+    identifier: str = Form(..., min_length=1, max_length=120),
+    file: str = Form(..., min_length=1, max_length=240),
+    title: str = Form(default="", max_length=100),
+    artist: str = Form(default="", max_length=120),
+    stream_url: str = Form(default="", max_length=2048),
+    instrument: str = Form(default="Piano", max_length=30),
+    tempo: int | None = Form(default=None, ge=1),
+    meter: str | None = Form(default=None, pattern=r"^\d+/\d+$"),
+    user_id: str | None = Depends(current_user_id),
+) -> dict[str, Any]:
+    """Queue a song analysis job for an Internet Archive audio track."""
+    settings = get_settings()
+    queue = get_job_queue()
+    if instrument not in {"Piano", "Guitar", "Violin", "Flute", "Other"}:
+        raise _job_error("Choose a supported instrument.")
+    if not stream_url.startswith("https://archive.org/download/"):
+        stream_url = ""
+    workdir_root = Path(settings.job_temp_root) if settings.job_temp_root else None
+    if workdir_root:
+        workdir_root.mkdir(parents=True, exist_ok=True)
+    workdir = Path(tempfile.mkdtemp(prefix="sonora-song-", dir=str(workdir_root) if workdir_root else None))
+
+    async def handler(handle: JobHandle) -> dict[str, Any]:
+        handle.update("running", 8, "Downloading the song from Internet Archive.")
+        path, resolved_title, audio_url = await download_archive_track(
+            identifier,
+            file,
+            handle.workdir,
+            settings,
+            title=title,
+            artist=artist,
+            stream_url=stream_url,
+        )
+        handle.update("running", 25, "Listening to the full song and finding notes.")
+        score, confidence = await run_in_threadpool(transcribe_audio, path, resolved_title, tempo, meter, instrument)
+        handle.update("running", 92, "Building the chord chart.")
+        return {
+            "score": score,
+            "confidence": confidence,
+            "chords": chord_timeline(score),
+            "source": {
+                "kind": "song",
+                "identifier": identifier,
+                "filename": file,
+                "title": resolved_title,
+                "artist": artist,
+                "audioUrl": audio_url,
+                "sourceUrl": f"https://archive.org/details/{identifier}",
+            },
+        }
+
+    try:
+        job = await queue.submit("song", handler, user_id=user_id, workdir=workdir)
+    except QueueFullError as error:
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise HTTPException(status_code=429, detail=str(error)) from error
+    except Exception:
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise
+    return job.public()
 
 
 def ensure_safe_bind(host: str, settings: Settings) -> None:

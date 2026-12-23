@@ -13,6 +13,7 @@ import subprocess
 from pathlib import Path
 
 from .config import Settings, format_duration_limit, format_size_limit
+from .tooling import tool_executable
 
 # Magic-byte signatures for the formats Sonora accepts. These are checked
 # before the file is handed to ffmpeg, Audiveris or Basic Pitch.
@@ -103,7 +104,7 @@ def _ffprobe_metadata(path: Path, settings: Settings) -> dict:
     try:
         result = subprocess.run(
             [
-                "ffprobe",
+                tool_executable("ffprobe"),
                 "-v",
                 "error",
                 "-show_entries",

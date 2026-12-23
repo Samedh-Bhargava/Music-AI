@@ -1,4 +1,4 @@
-# Upgrade Sonora Desktop to version 1.0.2
+# Upgrade Sonora Desktop to version 1.1.0
 
 This guide replaces an older Sonora desktop app or source checkout with the new version. The new version keeps the same app id (`com.sonora.musicstudio`), so your saved scores stay in the app profile when you install over the old app.
 
@@ -33,7 +33,7 @@ npm run build:linux    # Linux
 # npm run build:mac    # macOS
 ```
 
-- `npm run build:python` creates `desktop/python/dist/` with the local Python runtime, including the updated OMR server code.
+- `npm run build:python` creates `desktop/python/dist/` with the local Python runtime, including the updated OMR, ffprobe lookup, and song analysis server code.
 - The build command runs `npm run sync:web` first. It copies the current website and `server/` into `desktop/`.
 - Build the Windows installer on Windows and the macOS disk image on macOS. The Linux AppImage builds on Linux.
 - Output files go to `desktop/dist/`:
@@ -79,17 +79,23 @@ Do not delete the old app profile or browser site data. The profile stores your 
 4. If you use cloud sync, sign in and press **Sync now**.
 5. If the interface looks stale, quit the app fully and start it again. In a browser, press `Ctrl+Shift+R` (`Cmd+Shift+R` on macOS). Do not clear local storage.
 
-## 6. Check the OMR changes
+## 6. Check the ffprobe fix and Songs features
 
-1. Open **Studio → Analyze**.
-2. Upload the old **Deep River** scan.
-3. Wait about 1–2 minutes on a typical CPU.
+1. Start Sonora and open **Studio → Analyze**.
+2. Choose **Audio**, upload a WAV or MP3 file, and run the analysis. The upload should not show "ffprobe is unavailable". On Windows, Sonora now checks WinGet packages such as `Gyan.FFmpeg*` and the usual install folders. If ffmpeg is in a custom folder, set `SONORA_FFPROBE_BIN` and `SONORA_FFMPEG_BIN` to the full `ffprobe.exe` and `ffmpeg.exe` paths.
+3. Open **Songs**. In **Upload a song**, pick a full song (with or without vocals), choose an instrument, and press **Analyze song**. After the job finishes, check **Play song**, the chord chart, Easy / Medium / Hard, the instrument buttons, and **Play arrangement**.
+4. In **Search songs**, search for a public recording, choose a track, preview it, and press **Get chords & modes** to test the full-song path.
+5. Open **Studio** again and check that dense measure cards keep the same width and fit their notes inside the box.
 
-The first version returned 164 notes, with crowded and duplicate chord notes. Version 1.0.2 should return 170 unique notes with 10 measures. Measure 5 should have four notes with a D5 eighth note, and measure 9 should have all seven vocal notes. The review panel should show flags for removed duplicates, adjusted note lengths, and uncertain rhythms. Duplicate same-pitch notes at the same time are removed in the parser.
+Full-song transcription with vocals is an estimate. Check the notes and chords by ear. For better note accuracy, use a clear single-instrument recording and set the tempo and meter in Analyze.
+
+If the interface still looks like the old version after installing, quit the app fully and start it again. The cache version was raised, and static files now load from the local server first.
 
 Score recognition still needs review. Dense chords, ties, and faint marks can be wrong even with the new preprocessing. Compare the score with the original page before you export.
 
 The desktop app still uses Audiveris for OMR. Install Audiveris as before, or set `AUDIVERIS_BIN` to the Audiveris executable if it is not on `PATH`.
+
+The Windows installer must be built on Windows with `npm run build:win`. The Linux AppImage builds with `npm run build:linux`; the macOS disk image builds on macOS.
 
 ## 7. Roll back if needed
 
