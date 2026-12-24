@@ -144,7 +144,11 @@
           keys: Array.isArray(value.keys) ? value.keys.filter(event => event && Number.isInteger(Number(event.measure)) && Number(event.measure) > 0 && Number.isFinite(Number(event.beat)) && Number(event.beat) >= 0 && KEY_FIFTHS[String(event.key)] !== undefined).map(event => ({ measure: Number(event.measure), beat: Number(event.beat), key: String(event.key) })) : [],
           meters: Array.isArray(value.meters) ? value.meters.filter(event => event && Number.isInteger(Number(event.measure)) && Number(event.measure) > 0 && Number.isFinite(Number(event.beat)) && Number(event.beat) >= 0 && /^\d+\/\d+$/.test(String(event.meter))).map(event => ({ measure: Number(event.measure), beat: Number(event.beat), meter: String(event.meter) })) : [],
           tempos: Array.isArray(value.tempos) ? value.tempos.filter(event => event && Number.isInteger(Number(event.measure)) && Number(event.measure) > 0 && Number.isFinite(Number(event.beat)) && Number(event.beat) >= 0 && Number.isFinite(Number(event.tempo)) && Number(event.tempo) > 0).map(event => ({ measure: Number(event.measure), beat: Number(event.beat), tempo: Number(event.tempo) })) : [],
-          parts: Array.isArray(value.parts) ? value.parts.filter(part => part && typeof part === "object").map(part => ({ id: String(part.id || "P1").slice(0, 40), name: String(part.name || "").slice(0, 100) })) : [],
+          parts: Array.isArray(value.parts) ? value.parts.filter(part => part && typeof part === "object").map(part => {
+            const partInstrument = ["Piano", "Guitar", "Violin", "Flute", "Other"].includes(part.instrument) ? part.instrument : (["Piano", "Guitar", "Violin", "Flute", "Other"].includes(value.instrument) ? value.instrument : "Piano");
+            const partSound = PLAYBACK_SOUNDS.includes(part.sound) ? part.sound : (PLAYBACK_SOUNDS.includes(part.playbackSound) ? part.playbackSound : (PLAYBACK_SOUNDS.includes(partInstrument) ? partInstrument : "Piano"));
+            return { id: String(part.id || "P1").slice(0, 40), name: String(part.name || "").slice(0, 100), instrument: partInstrument, sound: partSound, muted: part.muted === true, solo: part.solo === true };
+          }) : [],
           reviewFlags: Array.isArray(value.reviewFlags) ? value.reviewFlags.filter(flag => typeof flag === "string").map(flag => flag.slice(0, 240)) : [],
           measureCount, notes, rests: Array.isArray(value.rests) ? value.rests.filter(rest => rest && Number.isInteger(Number(rest.measure)) && Number(rest.measure) > 0 && Number.isFinite(Number(rest.beat)) && Number(rest.beat) >= 0 && Number.isFinite(Number(rest.duration)) && Number(rest.duration) > 0).map(rest => ({ id: uid(), measure: Number(rest.measure), beat: Number(rest.beat), duration: Number(rest.duration) })) : [],
           analysis: value.analysis && typeof value.analysis === "object" ? value.analysis : null,
@@ -1557,13 +1561,15 @@
         return DURATIONS.map(([value, label]) => `<option value="${value}" ${Math.abs(Number(selected) - Number(value)) < .001 ? "selected" : ""}>${label}</option>`).join("");
       }
       function renderMeasure(project, measureNumber, notesByMeasure, restsByMeasure = new Map()) {
+        const activeParts = new Set(SonoraParts.activePartIds(project));
+        const mutedParts = new Set(SonoraParts.ensureProjectParts(project).filter(part => !activeParts.has(part.id)).map(part => part.id));
         return SonoraNotation.renderMeasure(
           project,
           measureNumber,
           notesByMeasure.get(measureNumber) || [],
           restsByMeasure.get(measureNumber) || [],
           state.noteNamesVisible,
-          { showFingering: state.showFingering !== false, showDynamics: state.showDynamics !== false, showArticulations: state.showArticulations !== false, selectedIds: state.selectedNoteIds, orderNumbers: SonoraGuidance.orderNumbers(project.notes) }
+          { showFingering: state.showFingering !== false, showDynamics: state.showDynamics !== false, showArticulations: state.showArticulations !== false, selectedIds: state.selectedNoteIds, orderNumbers: SonoraGuidance.orderNumbers(project.notes), mutedParts }
         );
       }
       function analyses(project) {
@@ -1615,18 +1621,21 @@
         const pageCount = Math.max(1, Math.ceil(notes.length / NOTES_PER_PAGE));
         state.notePage = Math.min(Math.max(0, state.notePage || 0), pageCount - 1);
         const start = state.notePage * NOTES_PER_PAGE;
+        const scoreParts = SonoraParts.ensureProjectParts(project);
+        const defaultPartId = scoreParts[0].id;
         const nonPianoNotes = !["Piano", "Other"].includes(project.instrument);
         const fingeringHeading = project.instrument === "Guitar" ? "String / fret" : project.instrument === "Violin" ? "String / finger" : project.instrument === "Flute" ? "Fingering" : "Finger";
         const rows = notes.slice(start, start + NOTES_PER_PAGE).map((note, index) => {
           const rowNumber = start + index + 1;
           const noteInfo = nonPianoNotes ? SonoraInstruments.instrumentNoteInfo(project.instrument, note, guitarOptions()) : null;
+          const partCell = `<select aria-label="Part, note ${rowNumber}" data-note-field="part" data-note-id="${esc(note.id)}">${scoreParts.map(part => `<option value="${esc(part.id)}" ${String(note.part || defaultPartId) === part.id ? "selected" : ""}>${esc(part.id)} · ${esc(part.name)}</option>`).join("")}</select>`;
           const handCell = nonPianoNotes ? `<span class="row-number" title="Hand split is for piano only">—</span>` : `<select aria-label="Hand, note ${rowNumber}" data-note-field="hand" data-note-id="${esc(note.id)}"><option value="R" ${note.hand === "R" ? "selected" : ""}>RH</option><option value="L" ${note.hand === "L" ? "selected" : ""}>LH</option></select>`;
           const shortFinger = !nonPianoNotes ? "" : project.instrument === "Guitar" ? `S${noteInfo.string || "–"} f${noteInfo.fret ?? "–"}` : project.instrument === "Violin" ? `${noteInfo.string || "–"} ${noteInfo.finger === "" ? "–" : noteInfo.finger === 0 ? "open" : `f${noteInfo.finger}`}` : noteInfo.label;
           const fingerCell = nonPianoNotes ? `<span class="finger-cell" title="${esc(noteInfo.label)}">${esc(shortFinger)}</span>` : `<input aria-label="Fingering, note ${rowNumber}" title="Suggested fingering (1–5)" type="number" min="1" max="5" step="1" data-note-field="finger" data-note-id="${esc(note.id)}" value="${esc(note.finger)}" placeholder="–">`;
-          return `<tr data-note-row="${esc(note.id)}" class="${[note.confidence != null && Number(note.confidence) < 0.45 ? "is-uncertain" : "", state.selectedNoteIds.has(note.id) ? "is-selected" : ""].filter(Boolean).join(" ")}"><td><span class="row-number">${rowNumber}</span></td><td><input aria-label="Pitch, note ${rowNumber}" type="text" list="pitch-list" data-note-field="pitch" data-note-id="${esc(note.id)}" value="${esc(note.pitch)}"></td><td><input aria-label="Measure, note ${rowNumber}" type="number" min="1" step="1" data-note-field="measure" data-note-id="${esc(note.id)}" value="${note.measure}"></td><td><input aria-label="Beat, note ${rowNumber}" type="number" min="1" step="0.0625" data-note-field="beat" data-note-id="${esc(note.id)}" value="${beatLabel(note.beat)}"></td><td><input aria-label="Duration, note ${rowNumber}" type="number" min="0.0625" step="0.0625" data-note-field="duration" data-note-id="${esc(note.id)}" value="${esc(note.duration)}"></td><td><select aria-label="Articulation, note ${rowNumber}" title="How this note is played" data-note-field="articulation" data-note-id="${esc(note.id)}"><option value="" ${!(note.articulations||[]).length && !note.fermata ? "selected" : ""}>Legato</option><option value="staccato" ${note.articulations?.includes("staccato") ? "selected" : ""}>Staccato</option><option value="accent" ${note.articulations?.includes("accent") ? "selected" : ""}>Accent</option><option value="tenuto" ${note.articulations?.includes("tenuto") ? "selected" : ""}>Tenuto (hold)</option><option value="marcato" ${note.articulations?.includes("marcato") ? "selected" : ""}>Marcato</option><option value="fermata" ${note.fermata ? "selected" : ""}>Fermata</option></select><span class="how-to-play">${esc(SonoraNotation.articulationSummary(note))}</span></td><td><select aria-label="Connect note ${rowNumber}" title="Hold this note into the next, or connect a phrase" data-note-field="connection" data-note-id="${esc(note.id)}"><option value="" ${!(note.ties || []).length && !note.slurStart && !note.slurStop ? "selected" : ""}>None</option><option value="tie-start" ${note.ties?.includes("start") ? "selected" : ""}>Hold → next</option><option value="tie-stop" ${note.ties?.includes("stop") ? "selected" : ""}>← Held from prev</option><option value="slur-start" ${note.slurStart ? "selected" : ""}>Slur start</option><option value="slur-stop" ${note.slurStop ? "selected" : ""}>Slur end</option></select></td><td><select aria-label="Ornament, note ${rowNumber}" data-note-field="ornament" data-note-id="${esc(note.id)}"><option value="">None</option><option value="acciaccatura" ${note.ornament === "acciaccatura" ? "selected" : ""}>Acciaccatura</option><option value="appoggiatura" ${note.ornament === "appoggiatura" ? "selected" : ""}>Appoggiatura</option><option value="mordent" ${note.ornament === "mordent" ? "selected" : ""}>Mordent</option><option value="turn" ${note.ornament === "turn" ? "selected" : ""}>Turn</option><option value="trill" ${note.ornament === "trill" ? "selected" : ""}>Trill</option></select></td><td>${handCell}</td><td>${fingerCell}</td><td><select aria-label="Dynamic, note ${rowNumber}" data-note-field="dynamic" data-note-id="${esc(note.id)}">${DYNAMICS.map(dynamic => `<option value="${dynamic}" ${note.dynamic === dynamic ? "selected" : ""}>${dynamic}</option>`).join("")}</select></td><td><span class="row-number" title="${note.confidence == null ? "No model activation score" : "Uncalibrated model activation estimate"}">${note.confidence == null ? "—" : `${Math.round(note.confidence * 100)}%`}</span></td><td><button class="delete-row" type="button" data-action="delete-note" data-note-id="${esc(note.id)}" aria-label="Delete ${esc(note.pitch)}">×</button></td></tr>`;
+          return `<tr data-note-row="${esc(note.id)}" class="${[note.confidence != null && Number(note.confidence) < 0.45 ? "is-uncertain" : "", state.selectedNoteIds.has(note.id) ? "is-selected" : ""].filter(Boolean).join(" ")}"><td><span class="row-number">${rowNumber}</span></td><td><input aria-label="Pitch, note ${rowNumber}" type="text" list="pitch-list" data-note-field="pitch" data-note-id="${esc(note.id)}" value="${esc(note.pitch)}"></td><td><input aria-label="Measure, note ${rowNumber}" type="number" min="1" step="1" data-note-field="measure" data-note-id="${esc(note.id)}" value="${note.measure}"></td><td><input aria-label="Beat, note ${rowNumber}" type="number" min="1" step="0.0625" data-note-field="beat" data-note-id="${esc(note.id)}" value="${beatLabel(note.beat)}"></td><td><input aria-label="Duration, note ${rowNumber}" type="number" min="0.0625" step="0.0625" data-note-field="duration" data-note-id="${esc(note.id)}" value="${esc(note.duration)}"></td><td><select aria-label="Articulation, note ${rowNumber}" title="How this note is played" data-note-field="articulation" data-note-id="${esc(note.id)}"><option value="" ${!(note.articulations||[]).length && !note.fermata ? "selected" : ""}>Legato</option><option value="staccato" ${note.articulations?.includes("staccato") ? "selected" : ""}>Staccato</option><option value="accent" ${note.articulations?.includes("accent") ? "selected" : ""}>Accent</option><option value="tenuto" ${note.articulations?.includes("tenuto") ? "selected" : ""}>Tenuto (hold)</option><option value="marcato" ${note.articulations?.includes("marcato") ? "selected" : ""}>Marcato</option><option value="fermata" ${note.fermata ? "selected" : ""}>Fermata</option></select><span class="how-to-play">${esc(SonoraNotation.articulationSummary(note))}</span></td><td><select aria-label="Connect note ${rowNumber}" title="Hold this note into the next, or connect a phrase" data-note-field="connection" data-note-id="${esc(note.id)}"><option value="" ${!(note.ties || []).length && !note.slurStart && !note.slurStop ? "selected" : ""}>None</option><option value="tie-start" ${note.ties?.includes("start") ? "selected" : ""}>Hold → next</option><option value="tie-stop" ${note.ties?.includes("stop") ? "selected" : ""}>← Held from prev</option><option value="slur-start" ${note.slurStart ? "selected" : ""}>Slur start</option><option value="slur-stop" ${note.slurStop ? "selected" : ""}>Slur end</option></select></td><td><select aria-label="Ornament, note ${rowNumber}" data-note-field="ornament" data-note-id="${esc(note.id)}"><option value="">None</option><option value="acciaccatura" ${note.ornament === "acciaccatura" ? "selected" : ""}>Acciaccatura</option><option value="appoggiatura" ${note.ornament === "appoggiatura" ? "selected" : ""}>Appoggiatura</option><option value="mordent" ${note.ornament === "mordent" ? "selected" : ""}>Mordent</option><option value="turn" ${note.ornament === "turn" ? "selected" : ""}>Turn</option><option value="trill" ${note.ornament === "trill" ? "selected" : ""}>Trill</option></select></td><td>${partCell}</td><td>${handCell}</td><td>${fingerCell}</td><td><select aria-label="Dynamic, note ${rowNumber}" data-note-field="dynamic" data-note-id="${esc(note.id)}">${DYNAMICS.map(dynamic => `<option value="${dynamic}" ${note.dynamic === dynamic ? "selected" : ""}>${dynamic}</option>`).join("")}</select></td><td><span class="row-number" title="${note.confidence == null ? "No model activation score" : "Uncalibrated model activation estimate"}">${note.confidence == null ? "—" : `${Math.round(note.confidence * 100)}%`}</span></td><td><button class="delete-row" type="button" data-action="delete-note" data-note-id="${esc(note.id)}" aria-label="Delete ${esc(note.pitch)}">×</button></td></tr>`;
         }).join("");
         const pageControls = pageCount > 1 ? `<div class="notes-actions" aria-label="Note pages"><button class="button" type="button" data-action="note-page" data-direction="previous" ${state.notePage === 0 ? "disabled" : ""}>Previous notes</button><span>Notes ${start + 1}–${Math.min(notes.length, start + NOTES_PER_PAGE)} of ${notes.length}</span><button class="button" type="button" data-action="note-page" data-direction="next" ${state.notePage >= pageCount - 1 ? "disabled" : ""}>Next notes</button></div>` : "";
-        return `<datalist id="pitch-list">${NOTE_OPTIONS.map(pitch => `<option value="${pitch}">`).join("")}</datalist><div class="notes-scroll"><table class="notes-table"><thead><tr><th style="width:28px">#</th><th style="width:59px">Pitch</th><th style="width:48px">Bar</th><th style="width:47px">Beat</th><th style="width:72px">Length</th><th style="width:86px">Articulation</th><th style="width:94px">Connect</th><th>Ornament</th><th style="width:43px">Hand</th><th style="width:70px">${fingeringHeading}</th><th style="width:48px">Dyn.</th><th style="width:42px">AI</th><th style="width:32px"></th></tr></thead><tbody>${rows}</tbody></table></div>${pageControls}`;
+        return `<datalist id="pitch-list">${NOTE_OPTIONS.map(pitch => `<option value="${pitch}">`).join("")}</datalist><div class="notes-scroll"><table class="notes-table"><thead><tr><th style="width:28px">#</th><th style="width:59px">Pitch</th><th style="width:48px">Bar</th><th style="width:47px">Beat</th><th style="width:72px">Length</th><th style="width:86px">Articulation</th><th style="width:94px">Connect</th><th>Ornament</th><th style="width:70px">Part</th><th style="width:43px">Hand</th><th style="width:70px">${fingeringHeading}</th><th style="width:48px">Dyn.</th><th style="width:42px">AI</th><th style="width:32px"></th></tr></thead><tbody>${rows}</tbody></table></div>${pageControls}`;
       }      function renderRestsTable(project) {
         const rests = [...(project.rests || [])].sort((a, b) => a.measure - b.measure || a.beat - b.beat);
         if (!rests.length) return "";
@@ -1768,6 +1777,9 @@
         project.instrument = instrument;
         if (PLAYBACK_SOUNDS.includes(instrument)) project.playbackSound = instrument;
         else if (PLAYBACK_SOUNDS.includes(previousSound) && previousSound !== "Synth") project.playbackSound = "Piano";
+        const parts = SonoraParts.ensureProjectParts(project);
+        if (parts.length === 1 || !parts[0]) { parts[0].instrument = instrument; parts[0].sound = project.playbackSound; }
+        else { parts[0].instrument = instrument; parts[0].sound = project.playbackSound; }
         project.notes = SonoraInstruments.annotateInstrumentNotes(instrument, project.notes || [], guitarOptions());
         if (state.playing) stopPlayback(false);
         state.coach = null;
@@ -1785,6 +1797,56 @@
         const changed = project.instrument !== guessed ? ` Current instrument: ${esc(project.instrument)}.` : "";
         const options = ["Piano", "Guitar", "Violin", "Flute"].map(name => `<option value="${name}" ${project.instrument === name ? "selected" : ""}>${name}</option>`).join("");
         return `<section class="instrument-detection" aria-label="Instrument guess"><div><span class="eyebrow">Instrument guess</span><p><b>${esc(heading)} · ${percent}%</b>${changed}</p><small>Use the guess or change it. This also sets the playback sound, range check, and practice chart.</small></div><label>Use instrument<select data-detected-project="${esc(project.id)}" aria-label="Choose instrument from the guess">${options}</select></label></section>`;
+      }
+      function renderPartsPanel(project) {
+        const parts = SonoraParts.ensureProjectParts(project);
+        const active = new Set(SonoraParts.activePartIds(project));
+        const rows = parts.map(part => {
+          const count = (project.notes || []).filter(note => (note.part || parts[0].id) === part.id).length;
+          const audible = active.has(part.id);
+          return `<div class="part-row ${audible ? "" : "is-silent"}" data-part-row="${esc(part.id)}"><span class="part-id">${esc(part.id)}</span><input class="part-name" type="text" maxlength="100" aria-label="Part ${esc(part.id)} name" placeholder="Part name" data-part-field="name" data-part-id="${esc(part.id)}" value="${esc(part.name)}"><label>Instrument<select aria-label="Part ${esc(part.id)} instrument" data-part-field="instrument" data-part-id="${esc(part.id)}">${SonoraParts.PART_INSTRUMENTS.map(name => `<option ${part.instrument === name ? "selected" : ""}>${name}</option>`).join("")}</select></label><label>Sound<select aria-label="Part ${esc(part.id)} sound" data-part-field="sound" data-part-id="${esc(part.id)}">${PLAYBACK_SOUNDS.map(sound => `<option ${part.sound === sound ? "selected" : ""}>${sound}</option>`).join("")}</select></label><span class="part-count">${count} note${count === 1 ? "" : "s"}</span><button class="button part-toggle ${part.muted ? "active" : ""}" type="button" data-action="part-mute" data-part-id="${esc(part.id)}" aria-pressed="${part.muted}">${part.muted ? "Muted" : "Mute"}</button><button class="button part-toggle ${part.solo ? "active" : ""}" type="button" data-action="part-solo" data-part-id="${esc(part.id)}" aria-pressed="${part.solo}">${part.solo ? "Solo on" : "Solo"}</button></div>`;
+        }).join("");
+        return `<section class="card parts-card" aria-label="Instrument parts"><div class="card-head"><div><h2>Instrument parts</h2><p>Each part has its own instrument, playback sound, mute, and solo. Playback and practice follow mute and solo. ${SonoraParts.audibleNotes(project).length} of ${(project.notes || []).length} notes audible.</p></div><button class="button" type="button" data-action="add-part">＋ Add part</button></div><div class="parts-list">${rows}</div></section>`;
+      }
+      function syncPartsToProject(project) {
+        const parts = SonoraParts.ensureProjectParts(project);
+        const first = parts[0];
+        if (first) {
+          project.instrument = first.instrument;
+          if (parts.length === 1) project.playbackSound = first.sound;
+        }
+      }
+      function updatePartField(project, partId, field, rawValue) {
+        if (!project) return;
+        const parts = SonoraParts.ensureProjectParts(project);
+        const part = parts.find(item => item.id === partId);
+        if (!part) return;
+        snapshot();
+        if (field === "name") {
+          part.name = String(rawValue || "").trim().slice(0, 100) || part.name;
+        } else if (field === "instrument" && SonoraParts.PART_INSTRUMENTS.includes(rawValue)) {
+          part.instrument = rawValue;
+          if (SonoraParts.PART_SOUNDS.includes(rawValue)) part.sound = rawValue;
+          const partNotes = project.notes.filter(note => (note.part || parts[0].id) === part.id);
+          const annotated = SonoraInstruments.annotateInstrumentNotes(rawValue, partNotes, guitarOptions());
+          const byId = new Map(annotated.map(note => [note.id, note]));
+          project.notes = project.notes.map(note => byId.get(note.id) || note);
+        } else if (field === "sound" && SonoraParts.PART_SOUNDS.includes(rawValue)) {
+          part.sound = rawValue;
+        }
+        syncPartsToProject(project);
+        persist();
+        render();
+      }
+      function addProjectPart() {
+        const project = current();
+        if (!project) return;
+        snapshot();
+        const part = SonoraParts.addPart(project);
+        syncPartsToProject(project);
+        persist();
+        render();
+        showToast(`Added ${part.name}. Set its instrument and sound, then assign notes to ${part.id} in the note list.`);
       }
       function guitarTuningControls() {
         const options = guitarOptions();
@@ -2079,7 +2141,7 @@
       }
       function renderSectionPanel(project) {
         const { startMeasure, endMeasure, hand } = practiceRange(project);
-        const notes = sortedNotes(project).filter(note => note.measure >= startMeasure && note.measure <= endMeasure && (hand === "both" || note.hand === hand));
+        const notes = SonoraParts.audibleNotes(project, sortedNotes(project)).filter(note => note.measure >= startMeasure && note.measure <= endMeasure && (hand === "both" || note.hand === hand));
         const pageCount = Math.max(1, Math.ceil(notes.length / NOTES_PER_PAGE));
         state.notePage = Math.min(Math.max(0, state.notePage || 0), pageCount - 1);
         const start = state.notePage * NOTES_PER_PAGE;
@@ -2195,7 +2257,7 @@
         const settingBar = `<section class="card toolbar-card" aria-label="Score settings"><div class="project-title-wrap"><label class="field-label" for="project-title">Score title</label><input id="project-title" class="title-input" type="text" maxlength="100" data-project-field="title" value="${esc(project.title)}"></div><div class="settings"><label class="setting wide"><span class="field-label">Composer</span><input type="text" maxlength="100" placeholder="Optional" data-project-field="composer" value="${esc(project.composer)}"></label><label class="setting wide"><span class="field-label">Instrument</span><select data-project-field="instrument">${["Piano", "Guitar", "Violin", "Flute", "Other"].map(instrument => `<option ${project.instrument === instrument ? "selected" : ""}>${instrument}</option>`).join("")}</select></label><label class="setting"><span class="field-label">Tempo · BPM</span><input type="number" min="1" data-project-field="tempo" value="${project.tempo}"></label><label class="setting"><span class="field-label">Measures</span><input type="number" min="1" step="1" data-project-field="measureCount" value="${maxMeasure}"></label><label class="setting"><span class="field-label">Time</span><input type="text" maxlength="16" placeholder="4/4" data-project-field="meter" value="${esc(project.meter)}"></label><label class="setting wide"><span class="field-label">Key</span><select data-project-field="key">${keyOptions(project.key)}</select></label></div></section>`;
         const playLabel = state.playing && state.playback?.context !== "song" ? "■ Stop" : "▶ Play";
         return `<div class="studio-head"><div><span class="eyebrow">Score studio${isSong ? " · song project" : ""}</span><h1>${esc(project.title)}</h1><p class="subtitle">Edit every note, check the notation, and hear it back. Every measure card keeps the same size, even when it is dense.</p><div class="meta-line"><span class="pill green">${esc(project.instrument)}</span><span class="pill">${project.tempo} BPM</span><span class="pill">${esc(project.key)}</span><span class="pill">${esc(project.meter)}</span><span class="pill">${noteCount} notes · ${maxMeasure} measures</span></div></div><div class="song-now-actions">${isSong ? `<button class="button primary" type="button" data-action="open-song-workspace">Song player &amp; chords</button>` : ""}<button class="button" type="button" data-action="open-analysis">Analyze another file</button></div></div>
-          ${reviewPanel(project)}${settingBar}${instrumentDetectionHtml(project)}
+          ${reviewPanel(project)}${settingBar}${instrumentDetectionHtml(project)}${renderPartsPanel(project)}
           <div class="editor-grid">
             <section class="card score-card" aria-label="Score notation">
               <div class="print-score-heading"><strong>${esc(project.title)}</strong>${project.composer ? `<span>${esc(project.composer)}</span>` : ""}<span>${esc(project.instrument)} · ${project.tempo} BPM · ${esc(project.key)} · ${esc(project.meter)}</span></div>
@@ -2622,7 +2684,7 @@
           const midi = noteMidi(last.pitch);
           pitch = midi == null ? "C4" : pitchFromMidi(Math.min(96, midi + (chord ? 4 : 2)));
         }
-        project.notes.push({ id: uid(), pitch, measure, beat, duration: last?.duration || 1, hand: chord ? (last?.hand === "L" ? "R" : "L") : "R", finger: "", dynamic: last?.dynamic || "mf" });
+        project.notes.push({ id: uid(), pitch, measure, beat, duration: last?.duration || 1, hand: chord ? (last?.hand === "L" ? "R" : "L") : "R", part: last?.part || SonoraParts.ensureProjectParts(project)[0].id, finger: "", dynamic: last?.dynamic || "mf" });
         state.notePage = Math.floor(Math.max(0, sortedNotes(project).findIndex(note => note.id === project.notes.at(-1).id)) / NOTES_PER_PAGE);
         project.measureCount = Math.max(project.measureCount, measure);
         persist();
@@ -3232,9 +3294,10 @@
         else if (note.ornament === "trill") sequence = Array.from({ length: 6 }, (_, index) => [index % 2 ? midi : upper, 1 / 6]);
         if (!sequence) sequence = [[midi, 1]];
         let offset = 0;
+        const noteSound = SonoraParts.soundForNote(playback.project, note, playback.sound);
         for (const [pitch, part] of sequence) {
           const partDuration = Math.max(.03, duration * part);
-          state.sources.push(...scheduleInstrumentNote(pitch, when + duration * offset, partDuration, velocity, playback.master, playback.sound));
+          state.sources.push(...scheduleInstrumentNote(pitch, when + duration * offset, partDuration, velocity, playback.master, noteSound));
           offset += part;
         }
       }
@@ -3301,7 +3364,7 @@
         if (!project) return;
         stopPlayback(false);
         const { startMeasure, endMeasure, hand } = practiceRange(project);
-        const notes = sortedNotes(project).filter(note => note.measure >= startMeasure && note.measure <= endMeasure && (hand === "both" || note.hand === hand));
+        const notes = SonoraParts.audibleNotes(project, sortedNotes(project)).filter(note => note.measure >= startMeasure && note.measure <= endMeasure && (hand === "both" || note.hand === hand));
         const session = SonoraPractice.createCoachSession(notes, hand);
         session.projectId = project.id;
         session.projectTitle = project.title;
@@ -3593,8 +3656,8 @@
           const maxMeasure = Math.max(1, Number(project.measureCount) || 1, ...notes.map(note => Number(note.measure) || 1));
           const startMeasure = Math.min(maxMeasure, Math.max(1, Number(options.startMeasure) || 1));
           const endMeasure = Math.min(maxMeasure, Math.max(startMeasure, Number(options.endMeasure) || maxMeasure));
-          const selected = notes.filter(note => note.measure >= startMeasure && note.measure <= endMeasure);
-          if (!selected.length) { showToast("There are no notes in this section for the selected hand."); return; }
+          const selected = SonoraParts.audibleNotes(project, notes).filter(note => note.measure >= startMeasure && note.measure <= endMeasure);
+          if (!selected.length) { showToast("There are no audible notes in this section. Check mute and solo, and the selected hand."); return; }
           const sound = PLAYBACK_SOUNDS.includes(options.sound) ? options.sound : (PLAYBACK_SOUNDS.includes(project.playbackSound) ? project.playbackSound : "Piano");
           const speed = Number.isFinite(Number(options.speed)) && Number(options.speed) > 0 ? Number(options.speed) : 1;
           const countIn = Boolean(options.countIn) && !options._loopPass;
@@ -3665,7 +3728,7 @@
         const startMeasure = useRange ? range.startMeasure : 1;
         const endMeasure = useRange ? range.endMeasure : maxMeasure;
         const hand = isPractice && ["R", "L"].includes(state.practiceHand) ? state.practiceHand : "both";
-        const notes = project.notes.filter(note => hand === "both" || note.hand === hand);
+        const notes = SonoraParts.audibleNotes(project).filter(note => hand === "both" || note.hand === hand);
         const speed = isPractice ? Number(state.practiceSpeed) : Number($("#play-speed")?.value || 1);
         await startPlayback(project, notes, {
           context: isPractice ? "practice" : "studio",
@@ -3929,6 +3992,18 @@
           }
           else if (name === "coach-connect-midi") connectMidiInput();
           else if (name === "coach-connect-mic") startMicCoach();
+          else if (name === "add-part") addProjectPart();
+          else if (name === "part-mute" || name === "part-solo") {
+            const project = current();
+            if (!project) return;
+            const part = SonoraParts.ensureProjectParts(project).find(item => item.id === action.dataset.partId);
+            if (!part) return;
+            snapshot();
+            if (name === "part-mute") part.muted = !part.muted;
+            else part.solo = !part.solo;
+            persist();
+            render();
+          }
           else if (name === "coach-hear") playCoachTarget();
           else if (name === "chord-check") checkChordSelection();
           else if (name === "chord-hear") playChordQuestion();
@@ -4066,6 +4141,10 @@
         if (input.matches("[data-note-field]")) {
           try { mutateNote(input.dataset.noteId, input.dataset.noteField, input.value); }
           catch (error) { showToast(error.message); render(); }
+          return;
+        }
+        if (input.matches("[data-part-field]")) {
+          updatePartField(current(), input.dataset.partId, input.dataset.partField, input.value);
           return;
         }
         if (input.matches("[data-project-field]")) {

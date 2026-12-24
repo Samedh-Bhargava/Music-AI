@@ -799,3 +799,20 @@ label.file-label { display: inline-flex; min-height: 40px; align-items: center; 
 @media (max-width: 720px) {
   .guide-lines > div { grid-template-columns: 1fr; gap: 1px; }
 }
+
+/* Separate instrument parts: per-part instrument, sound, mute, solo */
+.parts-card { margin: 12px 0; }
+.parts-list { display: grid; gap: 8px; }
+.part-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 10px; border: 1px solid var(--line, #e4dfd4); border-radius: 11px; background: #fffdf8; }
+.part-row.is-silent { opacity: .58; background: #f6f3ec; }
+.part-id { font: 800 11px var(--display, Georgia, serif); color: #2f7f55; min-width: 24px; }
+.part-name { flex: 1 1 130px; min-height: 32px; border: 1px solid var(--line, #e4dfd4); border-radius: 8px; background: #fffdf8; padding: 0 8px; font: inherit; font-size: 12.5px; font-weight: 600; color: inherit; }
+.part-row label { display: grid; gap: 2px; font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted, #6f6a60); }
+.part-row select { min-height: 32px; border: 1px solid var(--line, #e4dfd4); border-radius: 8px; background: #fffdf8; padding: 0 7px; font: inherit; font-size: 12px; color: inherit; }
+.part-count { font-size: 11px; color: var(--muted, #6f6a60); white-space: nowrap; }
+.part-toggle.active { border-color: #b9751a; background: #fff3d8; color: #7b5828; font-weight: 700; }
+.score-note.is-muted { opacity: .28; }
+@media (max-width: 720px) {
+  .part-row label { flex: 1 1 40%; }
+  .part-row select { width: 100%; }
+}
