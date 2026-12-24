@@ -21,7 +21,7 @@
       const RANGES = { Piano: [21, 108], Guitar: [40, 88], Violin: [55, 103], Flute: [60, 96], Other: [0, 127] };
       const KEY_FIFTHS = { "C major": 0, "G major": 1, "D major": 2, "A major": 3, "E major": 4, "B major": 5, "F# major": 6, "C# major": 7, "F major": -1, "Bb major": -2, "Eb major": -3, "Ab major": -4, "Db major": -5, "Gb major": -6, "Cb major": -7, "A minor": 0, "E minor": 1, "B minor": 2, "F# minor": 3, "C# minor": 4, "G# minor": 5, "D# minor": 6, "A# minor": 7, "D minor": -1, "G minor": -2, "C minor": -3, "F minor": -4, "Bb minor": -5, "Eb minor": -6, "Ab minor": -7 };
       const PIANO_KEY_MAP = { z: 60, s: 61, x: 62, d: 63, c: 64, v: 65, g: 66, b: 67, h: 68, n: 69, j: 70, m: 71, q: 72, "2": 73, w: 74, "3": 75, e: 76, r: 77, "5": 78, t: 79, "6": 80, y: 81, "7": 82, u: 83, i: 84 };
-      const state = { projects: [], currentId: null, view: "studio", filter: "", undo: [], redo: [], audio: null, sources: [], playTimer: null, stopTimer: null, playbackScheduleTimer: null, playbackFrame: null, playback: null, playing: false, playStarted: 0, playLength: 0, playbackStartBeat: 0, playbackEndBeat: 0, practiceStart: 1, practiceEnd: 0, practiceSpeed: 1, practiceHand: "both", practiceLoop: false, pendingDeleteId: null, deletedIds: [], noteNamesVisible: false, notePage: 0, selectedNoteIds: new Set(), reviewHidden: false, toastTimer: null, apiHealth: null, songProjectId: null, songInstrumentProjectId: null, songTab: "upload", songMode: "medium", songInstrument: "Piano", songAnalyzeInstrument: "Auto", songView: "tab", guitarTuning: "standard", guitarCapo: 0, songSearchResults: [], songTracks: null, songActiveTrack: null, songPreview: null, songAudioUrls: {}, songJob: null, songLoading: false, songShowAll: false, songHydrating: null, practiceTool: "section", practiceFocusId: null, practiceTempo: null, practiceMetronome: false, practiceCountIn: false, loopPass: 0, practiceHistory: [], coach: null, coachFeedback: null, coachSaved: false, coachMidiStatus: "", midiAccess: null, chordRound: null, chordSelected: [], cloud: { config: null, session: null, user: null, ready: false, syncTimer: null, syncing: false, syncAgain: false } };
+      const state = { projects: [], currentId: null, view: "studio", filter: "", undo: [], redo: [], audio: null, sources: [], playTimer: null, stopTimer: null, playbackScheduleTimer: null, playbackFrame: null, playback: null, playing: false, playStarted: 0, playLength: 0, playbackStartBeat: 0, playbackEndBeat: 0, practiceStart: 1, practiceEnd: 0, practiceSpeed: 1, practiceHand: "both", practiceLoop: false, pendingDeleteId: null, deletedIds: [], noteNamesVisible: false, notePage: 0, selectedNoteIds: new Set(), reviewHidden: false, toastTimer: null, apiHealth: null, songProjectId: null, songInstrumentProjectId: null, songTab: "upload", songMode: "medium", songInstrument: "Piano", songAnalyzeInstrument: "Auto", songView: "tab", guitarTuning: "standard", guitarCapo: 0, songSearchResults: [], songTracks: null, songActiveTrack: null, songPreview: null, songAudioUrls: {}, songJob: null, songLoading: false, songShowAll: false, songHydrating: null, practiceTool: "section", practiceFocusId: null, practiceTempo: null, practiceMetronome: false, practiceCountIn: false, loopPass: 0, practiceHistory: [], coach: null, coachFeedback: null, coachSaved: false, coachMidiStatus: "", micStatus: "", micListening: false, micPending: [], coachTiming: [], coachHistoryEntry: null, midiAccess: null, chordRound: null, chordSelected: [], cloud: { config: null, session: null, user: null, ready: false, syncTimer: null, syncing: false, syncAgain: false } };
       const PLAYBACK_SOUNDS = ["Piano", "Guitar", "Violin", "Flute", "Synth"];
       const CHORD_PITCH_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
       const CHORD_SHAPES = [
@@ -2065,7 +2065,7 @@
       function renderPracticeProgress(project) {
         const best = projectBestAccuracy(project.id);
         const recent = state.practiceHistory.slice(0, 5);
-        return `<section class="card progress-card"><div class="card-head"><div><h2>Practice progress</h2><p>Saved on this device</p></div>${best != null ? `<span class="note-count">Best ${best}%</span>` : ""}</div><div class="progress-list">${recent.length ? recent.map(item => `<div class="progress-row"><div><b>${esc(item.projectTitle || "Score")}</b><span>${item.kind === "coach" ? `Guided coach · ${Number(item.cleanNotes) || 0}/${Number(item.totalNotes) || 0} first-try notes` : `Chord trainer · ${Number(item.correct) || 0}/${Number(item.totalQuestions) || 0} correct`}</span></div><strong>${Math.round(Number(item.accuracy) || 0)}%</strong></div>`).join("") : `<div class="empty-notes">Finish a coach run or chord round to see progress here.</div>`}</div></section>`;
+        return `<section class="card progress-card"><div class="card-head"><div><h2>Practice progress</h2><p>Saved on this device</p></div>${best != null ? `<span class="note-count">Best ${best}%</span>` : ""}</div><div class="progress-list">${recent.length ? recent.map(item => `<div class="progress-row"><div><b>${esc(item.projectTitle || "Score")}</b><span>${item.kind === "coach" ? `Guided coach · ${Number(item.cleanNotes) || 0}/${Number(item.totalNotes) || 0} first-try notes${item.timingAccuracy != null ? ` · mic timing ${Math.round(Number(item.timingAccuracy))}%` : ""}` : `Chord trainer · ${Number(item.correct) || 0}/${Number(item.totalQuestions) || 0} correct`}</span></div><strong>${Math.round(Number(item.accuracy) || 0)}%</strong></div>`).join("") : `<div class="empty-notes">Finish a coach run or chord round to see progress here.</div>`}</div></section>`;
       }
       function renderPractice(project) {
         if (!project) return `${commonHead("Practice", "Choose a score to begin practicing.")}<div class="card library-empty">There isn’t a score selected yet.<div class="practice-empty-actions"><button class="button primary" type="button" data-action="new-project">＋ Create a score</button><button class="button" type="button" data-view="library">Choose from My scores</button></div></div>`;
@@ -2105,7 +2105,9 @@
           if (session.finished) {
             const summary = SonoraPractice.coachSummary(session);
             const emptyMessage = state.coachFeedback?.kind === "error" ? `<p class="coach-feedback error">${esc(state.coachFeedback.message)}</p>` : "";
-            stage = `<div class="coach-result"><span class="eyebrow">Run complete</span><h2>${esc(summary.grade)}</h2><p>${esc(summary.message)}</p>${emptyMessage}<div class="coach-stats"><span><b>${summary.accuracy}%</b>first-try accuracy</span><span><b>${summary.wrongPresses}</b>wrong presses</span><span><b>${summary.skippedNotes}</b>skipped notes</span><span><b>${summary.grade}</b>grade</span></div><div class="practice-empty-actions"><button class="button primary" type="button" data-action="coach-start">Practice again</button></div></div>`;
+            const micTiming = SonoraMic.timingSummary(state.coachTiming);
+            const timingHtml = micTiming.count ? `<span><b>${micTiming.accuracy}%</b>mic timing · ${esc(micTiming.grade)}</span>` : "";
+            stage = `<div class="coach-result"><span class="eyebrow">Run complete</span><h2>${esc(summary.grade)}</h2><p>${esc(summary.message)}</p>${emptyMessage}<div class="coach-stats"><span><b>${summary.accuracy}%</b>first-try accuracy</span><span><b>${summary.wrongPresses}</b>wrong presses</span><span><b>${summary.skippedNotes}</b>skipped notes</span><span><b>${summary.grade}</b>grade</span>${timingHtml}</div><div class="practice-empty-actions"><button class="button primary" type="button" data-action="coach-start">Practice again</button></div></div>`;
           } else {
             const step = SonoraPractice.coachCurrentStep(session);
             const result = session.results[session.index];
@@ -2117,13 +2119,13 @@
             const feedback = state.coachFeedback ? `<div class="coach-feedback ${state.coachFeedback.kind || ""}" role="status">${esc(state.coachFeedback.message)}</div>` : "";
             const percent = session.steps.length ? Math.round(session.index / session.steps.length * 100) : 0;
             const pitches = step.pitches.map((pitch, index) => `<span class="coach-pitch ${hitSet.has(step.midis[index]) ? "is-hit" : ""}">${esc(pitch)}</span>`).join("");
-            stage = `<div class="coach-live"><div class="coach-progress-line"><span>Step ${session.index + 1} of ${session.steps.length}</span><span>${session.hits} note${session.hits === 1 ? "" : "s"} hit · ${session.wrongPresses} wrong</span></div><div class="job-progress-track"><span style="width:${percent}%"></span></div></div><div class="coach-stage-card"><span class="eyebrow">Next note · ${stepLabel} · measure ${step.measure}, beat ${beatLabel(step.beat)}</span>${renderGuidanceCard(project, step, { heading: `Step ${session.index + 1} of ${session.steps.length}` })}${renderNextUp(project, session.steps, session.index)}<p class="coach-wait">${remaining.length === 1 ? "Play this note. Sonora will wait for you." : `Play every note in this chord (${step.midis.length - remaining.length} of ${step.midis.length} done). Sonora waits until all notes are hit.`}</p>${feedback}<div class="practice-empty-actions"><button class="button primary" type="button" data-action="coach-hear">Hear target</button><button class="button" type="button" data-action="coach-skip">Skip step</button><button class="button" type="button" data-action="coach-finish">End run</button><button class="button" type="button" data-action="coach-connect-midi">${state.coachMidiStatus.startsWith("MIDI connected") ? "MIDI connected" : "Connect MIDI keyboard"}</button></div></div><div class="practice-keyboard-slot">${instrumentPracticeChart(project, { targets: targetSet, hits: hitSet, coachTargets: targetSet, coachHits: hitSet, firstMidi: 48, lastMidi: 84 })}</div>${coachInputHint(project)}`;
+            stage = `<div class="coach-live"><div class="coach-progress-line"><span>Step ${session.index + 1} of ${session.steps.length}</span><span>${session.hits} note${session.hits === 1 ? "" : "s"} hit · ${session.wrongPresses} wrong</span></div><div class="job-progress-track"><span style="width:${percent}%"></span></div></div><div class="coach-stage-card"><span class="eyebrow">Next note · ${stepLabel} · measure ${step.measure}, beat ${beatLabel(step.beat)}</span>${renderGuidanceCard(project, step, { heading: `Step ${session.index + 1} of ${session.steps.length}` })}${renderNextUp(project, session.steps, session.index)}<p class="coach-wait">${remaining.length === 1 ? "Play this note. Sonora will wait for you." : `Play every note in this chord (${step.midis.length - remaining.length} of ${step.midis.length} done). Sonora waits until all notes are hit.`}</p>${feedback}<div class="practice-empty-actions"><button class="button primary" type="button" data-action="coach-hear">Hear target</button><button class="button" type="button" data-action="coach-skip">Skip step</button><button class="button" type="button" data-action="coach-finish">End run</button><button class="button" type="button" data-action="coach-connect-midi">${state.coachMidiStatus.startsWith("MIDI connected") ? "MIDI connected" : "Connect MIDI keyboard"}</button><button class="button" type="button" data-action="coach-connect-mic" aria-pressed="${state.micListening}">${state.micListening ? "Stop microphone" : "Start microphone"}</button></div></div><div class="practice-keyboard-slot">${instrumentPracticeChart(project, { targets: targetSet, hits: hitSet, coachTargets: targetSet, coachHits: hitSet, firstMidi: 48, lastMidi: 84 })}</div>${coachInputHint(project)}`;
           }
         } else {
-          stage = `<div class="coach-intro"><p>Choose a measure range and hand, then start the coach. It shows one note or chord at a time and waits for you to play it. Wrong presses lower your first-try score.</p><p class="notice-empty">${stepCount} step${stepCount === 1 ? "" : "s"} ready in measures ${startMeasure}–${endMeasure}.</p><div class="practice-empty-actions"><button class="button primary" type="button" data-action="coach-start">Start coach run</button><button class="button" type="button" data-action="coach-connect-midi">Connect MIDI keyboard</button></div></div>`;
+          stage = `<div class="coach-intro"><p>Choose a measure range and hand, then start the coach. It shows one note or chord at a time and waits for you to play it. Wrong presses lower your first-try score.</p><p class="notice-empty">${stepCount} step${stepCount === 1 ? "" : "s"} ready in measures ${startMeasure}–${endMeasure}.</p><p class="notice-empty">Microphone play-along: start the mic and play one note at a time on your instrument. Sonora hears the pitch, marks the step for you, and grades how long you hold each note.</p><div class="practice-empty-actions"><button class="button primary" type="button" data-action="coach-start">Start coach run</button><button class="button" type="button" data-action="coach-connect-midi">Connect MIDI keyboard</button><button class="button" type="button" data-action="coach-connect-mic" aria-pressed="${state.micListening}">${state.micListening ? "Stop microphone" : "Start microphone"}</button></div></div>`;
         }
         const controls = `<div class="practice-controls coach-controls"><label>From measure<input id="practice-start" type="number" min="1" max="${maxMeasure}" value="${startMeasure}"></label><label>To measure<input id="practice-end" type="number" min="1" max="${maxMeasure}" value="${endMeasure}"></label>${practiceHandControl(project, hand)}</div>`;
-        return `<div class="practice-layout"><section class="card coach-card"><div class="card-head"><div><h2>Guided note coach</h2><p>Shows the next note and waits for your answer. Grades your run when you finish.</p></div><span class="note-count">${session && !session.finished ? `${session.index + 1} / ${session.steps.length} steps` : `${stepCount} step${stepCount === 1 ? "" : "s"}`}</span></div>${controls}${state.coachMidiStatus ? `<p class="coach-midi-status">${esc(state.coachMidiStatus)}</p>` : ""}${stage}</section><aside class="practice-side"><section class="card practice-tip"><h2>How scoring works</h2><p>Each note or chord is one step. Press every target key in any order. A step counts as clean only when you hit all its keys without a wrong press. Use Skip step or End run to see your grade early.</p><p style="margin-top:10px">Best results are saved on this device and shown on each score card.</p></section>${renderPracticeProgress(project)}</aside></div>`;
+        return `<div class="practice-layout"><section class="card coach-card"><div class="card-head"><div><h2>Guided note coach</h2><p>Shows the next note and waits for your answer. Grades your run when you finish.</p></div><span class="note-count">${session && !session.finished ? `${session.index + 1} / ${session.steps.length} steps` : `${stepCount} step${stepCount === 1 ? "" : "s"}`}</span></div>${controls}${state.coachMidiStatus ? `<p class="coach-midi-status">${esc(state.coachMidiStatus)}</p>` : ""}<p class="coach-midi-status" id="mic-status"${state.micStatus || state.micListening ? "" : " hidden"}>${esc(state.micStatus)}</p>${stage}</section><aside class="practice-side"><section class="card practice-tip"><h2>How scoring works</h2><p>Each note or chord is one step. Press every target key in any order, or play it on your instrument while the microphone listens. A step counts as clean only when you hit all its notes without a wrong press. With the microphone, the pitch must stay steady for a moment, and the timing grade compares how long you hold each note with its written length.</p><p style="margin-top:10px">Best results are saved on this device and shown on each score card.</p></section>${renderPracticeProgress(project)}</aside></div>`;
       }
       function ensureChordRound(project) {
         if (!state.chordRound || state.chordRound.projectId !== project.id) {
@@ -2596,6 +2598,7 @@
       function setView(view) {
         if (!["studio", "library", "practice", "songs", "discover"].includes(view)) return;
         if (state.playing && view !== state.view) stopPlayback(false);
+        if (view !== "practice" && state.micListening) stopMicCoach(false);
         const audio = $("#song-audio");
         if (audio && !audio.paused) audio.pause();
         state.view = view;
@@ -3243,13 +3246,18 @@
         session.hand = hand;
         state.coach = session;
         state.coachSaved = false;
+        state.coachHistoryEntry = null;
+        state.coachTiming = [];
+        state.micPending = [];
+        session.stepStartedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
         state.coachFeedback = session.steps.length ? null : { kind: "error", message: "No notes are in this range for this hand. Choose another range or Both hands." };
         render();
       }
       function saveCoachResult(summary) {
         if (!state.coach || state.coachSaved || !summary?.totalNotes) return;
         state.coachSaved = true;
-        savePracticeHistory({
+        const timing = SonoraMic.timingSummary(state.coachTiming);
+        state.coachHistoryEntry = savePracticeHistory({
           projectId: state.coach.projectId,
           projectTitle: state.coach.projectTitle,
           kind: "coach",
@@ -3257,14 +3265,27 @@
           totalNotes: summary.totalNotes,
           wrongPresses: summary.wrongPresses,
           skippedNotes: summary.skippedNotes,
-          accuracy: summary.accuracy
+          accuracy: summary.accuracy,
+          timingAccuracy: timing.accuracy,
+          timingNotes: timing.count
         });
       }
-      function handleCoachMidi(midi) {
+      function handleCoachMidi(midi, meta = {}) {
         const session = state.coach;
         if (!session || session.finished) return;
+        const isMic = Boolean(meta) && meta.source === "mic";
+        const stepBefore = SonoraPractice.coachCurrentStep(session);
         const result = SonoraPractice.coachPress(session, midi);
         if (result.event === "ignored" || result.event === "repeat") return;
+        if (isMic && stepBefore && ["hit", "step", "finished"].includes(result.event)) {
+          const project = current();
+          state.micPending.push({
+            midi: Math.round(Number(midi)),
+            expectedMs: SonoraMic.expectedHoldMs(instrumentChartKind(project), stepBefore, SonoraPractice.effectiveTempo(project?.tempo, state.practiceTempo, 1), guidanceOptions(project)),
+            at: meta.at
+          });
+          if (state.micPending.length > 16) state.micPending.shift();
+        }
         if (result.event === "wrong") {
           state.coachFeedback = { kind: "wrong", message: `Not ${result.pitch}. The target is ${result.target.pitches.join(" + ")}.` };
         } else if (result.event === "hit") {
@@ -3275,7 +3296,86 @@
           saveCoachResult(result.summary);
           state.coachFeedback = { kind: "ok", message: "Run complete." };
         }
+        if (result.event === "step" || result.event === "finished") {
+          session.stepStartedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
+        }
         render();
+      }
+      function handleMicRelease(midi, heldMs) {
+        const pending = [...state.micPending].reverse().find(item => item.midi === Math.round(Number(midi)) && item.score == null);
+        if (!pending) return;
+        pending.heldMs = Math.max(0, Math.round(Number(heldMs) || 0));
+        pending.score = SonoraMic.noteTimingScore(pending.heldMs, pending.expectedMs);
+        state.coachTiming.push({ midi: pending.midi, heldMs: pending.heldMs, expectedMs: pending.expectedMs, score: pending.score });
+        const stats = SonoraMic.timingSummary(state.coachTiming);
+        if (state.coachHistoryEntry) {
+          state.coachHistoryEntry.timingAccuracy = stats.accuracy;
+          state.coachHistoryEntry.timingNotes = stats.count;
+          try { localStorage.setItem(PRACTICE_HISTORY_KEY, JSON.stringify(state.practiceHistory)); } catch (_) { /* Local storage can be full or blocked. */ }
+        }
+        state.micLastMessage = `Held ${(pending.heldMs / 1000).toFixed(2)}s of ${(pending.expectedMs / 1000).toFixed(2)}s · timing ${stats.accuracy}%`;
+        const node = $("#mic-status");
+        if (node) node.textContent = `${state.micStatus} ${state.micLastMessage}.`;
+        if (state.coach?.finished) render();
+      }
+      function stopMicCoach(renderAfter = true) {
+        if (state.micRaf) cancelAnimationFrame(state.micRaf);
+        state.micRaf = null;
+        if (state.micStream) { try { state.micStream.getTracks().forEach(track => track.stop()); } catch (_) { /* already stopped */ } }
+        if (state.micContext) { try { state.micContext.close(); } catch (_) { /* already closed */ } }
+        state.micStream = null;
+        state.micContext = null;
+        state.micAnalyser = null;
+        state.micTracker = null;
+        if (state.micListening) state.micStatus = "Microphone off.";
+        state.micListening = false;
+        if (renderAfter && state.view === "practice") render();
+      }
+      async function startMicCoach() {
+        if (state.micListening) { stopMicCoach(); return; }
+        if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+          state.micStatus = "Microphone input is not supported in this browser. Use the on-screen keys, MIDI, or the computer keyboard.";
+          render();
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+          const AudioCtor = window.AudioContext || window.webkitAudioContext;
+          const context = new AudioCtor();
+          if (context.resume) await context.resume();
+          const source = context.createMediaStreamSource(stream);
+          const analyser = context.createAnalyser();
+          analyser.fftSize = 2048;
+          source.connect(analyser);
+          state.micStream = stream;
+          state.micContext = context;
+          state.micAnalyser = analyser;
+          state.micTracker = SonoraMic.createMicTracker({ minStableMs: 70, releaseMs: 140, centsTolerance: 45 });
+          state.micBuffer = new Float32Array(analyser.fftSize);
+          state.micListening = true;
+          state.micStatus = "Microphone on. Play one note at a time.";
+          state.micLastMessage = "";
+          const loop = () => {
+            if (!state.micListening || !state.micAnalyser || !state.micContext) return;
+            state.micAnalyser.getFloatTimeDomainData(state.micBuffer);
+            const freq = SonoraMic.estimateFrequency(state.micBuffer, state.micContext.sampleRate);
+            const note = SonoraMic.frequencyToNote(freq);
+            const events = state.micTracker.feed(freq, performance.now());
+            const node = $("#mic-status");
+            if (node) node.textContent = `${state.micStatus} Hearing: ${note ? `${note.pitch} (${note.cents >= 0 ? "+" : ""}${note.cents} cents)` : "waiting for a clear note"}${state.micLastMessage ? ` · ${state.micLastMessage}` : ""}.`;
+            for (const item of events) {
+              if (item.type === "attack") handleCoachMidi(item.midi, { source: "mic", at: item.at, cents: item.cents });
+              else if (item.type === "release") handleMicRelease(item.midi, item.heldMs);
+            }
+            state.micRaf = requestAnimationFrame(loop);
+          };
+          state.micRaf = requestAnimationFrame(loop);
+          render();
+        } catch (error) {
+          state.micListening = false;
+          state.micStatus = `Microphone access failed (${error?.message || "permission denied"}). Use the on-screen keys, MIDI, or the computer keyboard.`;
+          render();
+        }
       }
       function handleMidiInput(midi) {
         const value = Math.round(Number(midi));
@@ -3747,7 +3847,7 @@
           else if (name === "youtube-download") downloadYouTube(action.dataset.url);
           else if (name === "youtube-analyze") analyzeYouTube(action.dataset.url);
           else if (name === "preview-note") { state.practiceFocusId = action.dataset.noteId; render(); previewPracticeNote(action.dataset.noteId); }
-          else if (name === "practice-tool") { state.practiceTool = ["section", "coach", "chords"].includes(action.dataset.tool) ? action.dataset.tool : "section"; stopPlayback(false); state.notePage = 0; state.coachFeedback = null; render(); }
+          else if (name === "practice-tool") { stopMicCoach(false); state.practiceTool = ["section", "coach", "chords"].includes(action.dataset.tool) ? action.dataset.tool : "section"; stopPlayback(false); state.notePage = 0; state.coachFeedback = null; render(); }
           else if (name === "coach-start") startCoachRun();
           else if (name === "coach-skip") {
             if (state.coach && !state.coach.finished) {
@@ -3766,6 +3866,7 @@
             }
           }
           else if (name === "coach-connect-midi") connectMidiInput();
+          else if (name === "coach-connect-mic") startMicCoach();
           else if (name === "coach-hear") playCoachTarget();
           else if (name === "chord-check") checkChordSelection();
           else if (name === "chord-hear") playChordQuestion();
