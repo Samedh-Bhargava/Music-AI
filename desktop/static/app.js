@@ -152,6 +152,7 @@
           reviewFlags: Array.isArray(value.reviewFlags) ? value.reviewFlags.filter(flag => typeof flag === "string").map(flag => flag.slice(0, 240)) : [],
           measureCount, notes, rests: Array.isArray(value.rests) ? value.rests.filter(rest => rest && Number.isInteger(Number(rest.measure)) && Number(rest.measure) > 0 && Number.isFinite(Number(rest.beat)) && Number(rest.beat) >= 0 && Number.isFinite(Number(rest.duration)) && Number(rest.duration) > 0).map(rest => ({ id: uid(), measure: Number(rest.measure), beat: Number(rest.beat), duration: Number(rest.duration) })) : [],
           analysis: value.analysis && typeof value.analysis === "object" ? value.analysis : null,
+          practiceProgress: value.practiceProgress && typeof value.practiceProgress === "object" && Array.isArray(value.practiceProgress.runs) ? { updatedAt: typeof value.practiceProgress.updatedAt === "string" ? value.practiceProgress.updatedAt : null, runs: value.practiceProgress.runs.filter(run => run && typeof run === "object" && Number.isFinite(Number(run.accuracy))).slice(0, 30) } : { updatedAt: null, runs: [] },
           instrumentDetection: value.instrumentDetection && typeof value.instrumentDetection === "object" && !Array.isArray(value.instrumentDetection) ? value.instrumentDetection : null,
           source: value.source && typeof value.source === "object" ? value.source : null,
           chords: Array.isArray(value.chords) ? value.chords.filter(chord => chord && Number.isFinite(Number(chord.measure)) && Number.isFinite(Number(chord.beat))).slice(0, 2000) : null
@@ -190,10 +191,19 @@
         try {
           localStorage.setItem(PRACTICE_HISTORY_KEY, JSON.stringify(state.practiceHistory));
         } catch (_) { /* Local storage can be full or blocked. */ }
+        // Mirror runs into the score so practice progress travels with the
+        // score when the cloud library syncs to another device.
+        const project = state.projects.find(item => item.id === entry.projectId);
+        if (project) {
+          project.practiceProgress = { updatedAt: entry.date, runs: SonoraPlan.progressRecords(project, state.practiceHistory) };
+          persist({ projectId: project.id });
+        }
         return entry;
       }
       function projectBestAccuracy(projectId) {
-        const records = state.practiceHistory.filter(item => item.projectId === projectId && Number.isFinite(Number(item.accuracy)));
+        const project = state.projects.find(item => item.id === projectId);
+        const source = project ? SonoraPlan.progressRecords(project, state.practiceHistory) : state.practiceHistory;
+        const records = source.filter(item => item.projectId === projectId && Number.isFinite(Number(item.accuracy)));
         if (!records.length) return null;
         return Math.round(Math.max(...records.map(item => Number(item.accuracy))));
       }
@@ -2144,10 +2154,19 @@
         const effective = SonoraPractice.effectiveTempo(project.tempo, state.practiceTempo, 1);
         return `<div class="loop-strip" aria-label="Loop and metronome controls"><span class="loop-label">Practice loop</span><label>From<input id="practice-start" type="number" min="1" max="${maxMeasure}" value="${startMeasure}"></label><label>To<input id="practice-end" type="number" min="1" max="${maxMeasure}" value="${endMeasure}"></label><label class="practice-loop"><input id="practice-loop" type="checkbox" ${state.practiceLoop ? "checked" : ""}> Loop</label><label class="practice-loop"><input id="practice-metronome" type="checkbox" ${state.practiceMetronome ? "checked" : ""}> Metronome</label><label class="practice-loop"><input id="practice-count-in" type="checkbox" ${state.practiceCountIn ? "checked" : ""}> Count-in</label><label>Tempo<input id="practice-tempo" type="number" min="20" max="300" placeholder="${project.tempo}" value="${tempoValue}"></label><span class="loop-summary">${state.practiceLoop ? `Looping measures ${startMeasure}–${endMeasure} · ${effective} BPM` : `Plays full score · ${effective} BPM`}</span></div>`;
       }
+      function renderPracticePlan(project) {
+        const plan = SonoraPlan.buildPracticePlan(project, state.practiceHistory);
+        const items = plan.items.map(item => {
+          const score = item.accuracy == null ? "Start here" : `${item.accuracy}% accuracy`;
+          return `<button class="plan-item" type="button" data-action="plan-practice" data-start="${item.startMeasure}" data-end="${item.endMeasure}"><span class="plan-range">${esc(item.label)}</span><b>${score}</b><small>${esc(item.reason)}</small><em>${item.notes} note${item.notes === 1 ? "" : "s"} · start Guided Coach</em></button>`;
+        }).join("");
+        const sync = state.cloud.user ? "Runs sync with your account" : "Runs sync when you sign in";
+        return `<section class="card plan-card" aria-label="Adaptive practice plan"><div class="card-head"><div><h2>Adaptive practice plan</h2><p>${esc(plan.summary)}</p></div><span class="note-count">${plan.hasHistory ? "From your practice results" : "New plan"}</span></div><div class="plan-list">${items}</div><p class="plan-sync">${sync}. Weak measures come from Guided Coach runs.</p></section>`;
+      }
       function renderPracticeProgress(project) {
         const best = projectBestAccuracy(project.id);
-        const recent = state.practiceHistory.slice(0, 5);
-        return `<section class="card progress-card"><div class="card-head"><div><h2>Practice progress</h2><p>Saved on this device</p></div>${best != null ? `<span class="note-count">Best ${best}%</span>` : ""}</div><div class="progress-list">${recent.length ? recent.map(item => `<div class="progress-row"><div><b>${esc(item.projectTitle || "Score")}</b><span>${item.kind === "coach" ? `Guided coach · ${Number(item.cleanNotes) || 0}/${Number(item.totalNotes) || 0} first-try notes${item.timingAccuracy != null ? ` · mic timing ${Math.round(Number(item.timingAccuracy))}%` : ""}` : `Chord trainer · ${Number(item.correct) || 0}/${Number(item.totalQuestions) || 0} correct`}</span></div><strong>${Math.round(Number(item.accuracy) || 0)}%</strong></div>`).join("") : `<div class="empty-notes">Finish a coach run or chord round to see progress here.</div>`}</div></section>`;
+        const recent = SonoraPlan.progressRecords(project, state.practiceHistory).slice(0, 5);
+        return `<section class="card progress-card"><div class="card-head"><div><h2>Practice progress</h2><p>${state.cloud.user ? "Synced with your account" : "Saved on this device · syncs when you sign in"}</p></div>${best != null ? `<span class="note-count">Best ${best}%</span>` : ""}</div><div class="progress-list">${recent.length ? recent.map(item => `<div class="progress-row"><div><b>${esc(item.projectTitle || "Score")}</b><span>${item.kind === "coach" ? `Guided coach · ${Number(item.cleanNotes) || 0}/${Number(item.totalNotes) || 0} first-try notes${item.timingAccuracy != null ? ` · mic timing ${Math.round(Number(item.timingAccuracy))}%` : ""}` : `Chord trainer · ${Number(item.correct) || 0}/${Number(item.totalQuestions) || 0} correct`}</span></div><strong>${Math.round(Number(item.accuracy) || 0)}%</strong></div>`).join("") : `<div class="empty-notes">Finish a coach run or chord round to see progress here.</div>`}</div></section>`;
       }
       function renderPractice(project) {
         if (!project) return `${commonHead("Practice", "Choose a score to begin practicing.")}<div class="card library-empty">There isn’t a score selected yet.<div class="practice-empty-actions"><button class="button primary" type="button" data-action="new-project">＋ Create a score</button><button class="button" type="button" data-view="library">Choose from My scores</button></div></div>`;
@@ -2157,7 +2176,7 @@
         const actions = tool === "section" ? `<button class="button primary" type="button" data-action="${state.playing ? "stop" : "play"}">${state.playing ? "■ Stop" : "▶ Play section"}</button>` : "";
         const tabHtml = `<div class="practice-tabs" role="tablist" aria-label="Practice tools">${tabs.map(([value, label]) => `<button class="practice-tab ${tool === value ? "active" : ""}" type="button" role="tab" aria-selected="${tool === value}" data-action="practice-tool" data-tool="${value}">${label}</button>`).join("")}</div>`;
         const panel = tool === "coach" ? renderCoachPanel(project) : tool === "chords" ? renderChordTrainer(project) : renderSectionPanel(project);
-        return `${commonHead("Practice room", `${esc(project.title)} · ${esc(project.instrument)} · ${project.tempo} BPM`, actions)}${tabHtml}${panel}`;
+        return `${commonHead("Practice room", `${esc(project.title)} · ${esc(project.instrument)} · ${project.tempo} BPM`, actions)}${tabHtml}${renderPracticePlan(project)}${panel}`;
       }
       function renderSectionPanel(project) {
         const { startMeasure, endMeasure, hand } = practiceRange(project);
@@ -3489,6 +3508,7 @@
           wrongPresses: summary.wrongPresses,
           skippedNotes: summary.skippedNotes,
           accuracy: summary.accuracy,
+          measures: SonoraPractice.measureBreakdown(state.coach),
           timingAccuracy: timing.accuracy,
           timingNotes: timing.count
         });
@@ -4080,6 +4100,16 @@
           else if (name === "preview-note") { state.practiceFocusId = action.dataset.noteId; render(); previewPracticeNote(action.dataset.noteId); }
           else if (name === "practice-tool") { stopMicCoach(false); state.practiceTool = ["section", "coach", "chords"].includes(action.dataset.tool) ? action.dataset.tool : "section"; stopPlayback(false); state.notePage = 0; state.coachFeedback = null; render(); }
           else if (name === "coach-start") startCoachRun();
+          else if (name === "plan-practice") {
+            stopMicCoach(false);
+            stopPlayback(false);
+            state.practiceStart = Math.max(1, Math.round(Number(action.dataset.start) || 1));
+            state.practiceEnd = Math.max(state.practiceStart, Math.round(Number(action.dataset.end) || state.practiceStart));
+            state.practiceTool = "coach";
+            state.notePage = 0;
+            state.coachFeedback = null;
+            startCoachRun();
+          }
           else if (name === "coach-skip") {
             if (state.coach && !state.coach.finished) {
               const result = SonoraPractice.coachSkip(state.coach);

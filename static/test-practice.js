@@ -24,7 +24,8 @@ const {
   coachPress,
   coachSkip,
   coachFinish,
-  coachSummary
+  coachSummary,
+  measureBreakdown
 } = require("./practice");
 
 const note = (pitch, measure, beat, hand = "R", extra = {}) => ({ pitch, measure, beat, hand, duration: 1, ...extra });
@@ -194,4 +195,24 @@ test("coach skips and early finish count missed notes", () => {
   assert.equal(summary.accuracy, 50);
   assert.equal(summary.grade, "Good start");
   assert.equal(coachSummary(createCoachSession([], "both")).totalNotes, 0);
+});
+
+test("coach session reports per-measure accuracy, skips, and wrong presses", () => {
+  const session = createCoachSession([note("C4", 1, 0), note("D4", 1, 1), note("E4", 2, 0), note("F4", 2, 1), note("G4", 3, 0)], "R");
+  coachPress(session, 60);
+  coachPress(session, 62);
+  coachPress(session, 61);
+  coachPress(session, 64);
+  coachSkip(session);
+  coachPress(session, 67);
+  const rows = measureBreakdown(session);
+  assert.deepEqual(rows.map(row => row.measure), [1, 2, 3]);
+  assert.equal(rows[0].accuracy, 100);
+  assert.equal(rows[0].wrong, 0);
+  assert.equal(rows[1].clean, 0);
+  assert.equal(rows[1].accuracy, 0);
+  assert.equal(rows[1].wrong, 1);
+  assert.equal(rows[1].skipped, 1);
+  assert.equal(rows[2].accuracy, 100);
+  assert.deepEqual(measureBreakdown(null), []);
 });

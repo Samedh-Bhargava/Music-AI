@@ -299,6 +299,25 @@
       });
   }
 
+  function measureBreakdown(session) {
+    const map = new Map();
+    if (!session || !Array.isArray(session.steps)) return [];
+    session.steps.forEach((step, index) => {
+      const measure = Math.max(1, Math.round(Number(step.measure) || 1));
+      if (!map.has(measure)) map.set(measure, { measure, total: 0, clean: 0, skipped: 0, wrong: 0 });
+      const row = map.get(measure);
+      const result = Array.isArray(session.results) ? session.results[index] : null;
+      const target = Array.isArray(step.midis) ? step.midis : [];
+      const hit = Array.isArray(result?.hit) ? result.hit : [];
+      const missed = Math.max(0, target.length - hit.length);
+      row.total += target.length;
+      row.clean += result?.clean === true && !result?.skipped && missed === 0 ? target.length : 0;
+      row.skipped += result?.skipped ? missed : 0;
+      row.wrong += Number(result?.wrong) || 0;
+    });
+    return [...map.values()].sort((a, b) => a.measure - b.measure).map(row => ({ ...row, accuracy: row.total ? Math.round(row.clean / row.total * 100) : 0 }));
+  }
+
   function createCoachSession(notes, hand = "both", options = {}) {
     const steps = groupCoachSteps(notes, hand);
     const results = steps.map(step => ({ hit: [], clean: true, wrong: 0, skipped: false }));
@@ -490,6 +509,7 @@
     coachSkip,
     coachFinish,
     coachSummary,
+    measureBreakdown,
     gradeFor
   });
 });
