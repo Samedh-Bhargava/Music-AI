@@ -229,6 +229,42 @@
     };
   }
 
+  const SONG_SPEEDS = [0.5, 0.6, 0.75, 1, 1.25];
+
+  function normalizeSpeed(value) {
+    const number = Number(value);
+    return Number.isFinite(number) && number > 0 ? Math.max(0.25, Math.min(2, number)) : 1;
+  }
+
+  /* Loop window in seconds for the original song audio. Measures are
+     one-based and use the score tempo, not the slowed playback speed. */
+  function songLoopTimes(options = {}) {
+    const barBeats = meterBeats(options.meter);
+    const tempo = Number(options.tempo) > 0 ? Number(options.tempo) : 96;
+    const secondsPerBeat = roundSeconds(60 / tempo);
+    const measureCount = Math.max(1, Math.round(Number(options.measureCount) || 1));
+    const startMeasure = Math.max(1, Math.min(measureCount, Math.round(Number(options.startMeasure) || 1)));
+    const endMeasure = Math.max(startMeasure, Math.min(measureCount, Math.round(Number(options.endMeasure) || measureCount)));
+    const startSeconds = roundSeconds((startMeasure - 1) * barBeats * secondsPerBeat);
+    const endSeconds = roundSeconds(endMeasure * barBeats * secondsPerBeat);
+    return {
+      barBeats,
+      tempo,
+      secondsPerBeat,
+      startMeasure,
+      endMeasure,
+      startSeconds,
+      endSeconds,
+      durationSeconds: roundSeconds(Math.max(0.1, endSeconds - startSeconds))
+    };
+  }
+
+  function loopAudioTime(times, currentSeconds) {
+    if (!times) return Number(currentSeconds) || 0;
+    const value = Number(currentSeconds) || 0;
+    return value >= times.endSeconds - 0.02 ? times.startSeconds : value;
+  }
+
   function groupCoachSteps(notes, hand = "both") {
     const groups = new Map();
     for (const note of Array.isArray(notes) ? notes : []) {
@@ -440,6 +476,10 @@
     checkChordAnswer,
     meterBeats,
     effectiveTempo,
+    SONG_SPEEDS,
+    normalizeSpeed,
+    songLoopTimes,
+    loopAudioTime,
     buildLoopPlan,
     loopPositionAt,
     groupCoachSteps,

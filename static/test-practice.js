@@ -11,6 +11,10 @@ const {
   checkChordAnswer,
   meterBeats,
   effectiveTempo,
+  SONG_SPEEDS,
+  normalizeSpeed,
+  songLoopTimes,
+  loopAudioTime,
   buildLoopPlan,
   loopPositionAt,
   groupCoachSteps,
@@ -150,6 +154,26 @@ test("coach waits for each pitch, counts wrong presses, and grades clean runs", 
   assert.equal(summary.accuracy, 33);
   assert.equal(summary.grade, "Keep practicing");
   assert.match(summary.message, /You hit 1 of 3 notes on the first try\./);
+});
+
+test("song player loop window converts measures to seconds and wraps cleanly", () => {
+  const times = songLoopTimes({ tempo: 100, meter: "4/4", measureCount: 8, startMeasure: 2, endMeasure: 3 });
+  assert.equal(times.barBeats, 4);
+  assert.equal(times.secondsPerBeat, 0.6);
+  assert.equal(times.startSeconds, 2.4);
+  assert.equal(times.endSeconds, 7.2);
+  assert.equal(times.durationSeconds, 4.8);
+  assert.equal(loopAudioTime(times, 5), 5);
+  assert.equal(loopAudioTime(times, 7.25), 2.4);
+  const clamped = songLoopTimes({ tempo: 90, meter: "3/4", measureCount: 4, startMeasure: 9, endMeasure: 0 });
+  assert.equal(clamped.startMeasure, 4);
+  assert.equal(clamped.endMeasure, 4);
+  assert.ok(Math.abs(clamped.endSeconds - 8) < 0.01);
+  assert.deepEqual(SONG_SPEEDS, [0.5, 0.6, 0.75, 1, 1.25]);
+  assert.equal(normalizeSpeed(0.5), 0.5);
+  assert.equal(normalizeSpeed(0), 1);
+  assert.equal(normalizeSpeed(9), 2);
+  assert.equal(effectiveTempo(100, null, 0.5), 50);
 });
 
 test("coach skips and early finish count missed notes", () => {

@@ -21,7 +21,7 @@
       const RANGES = { Piano: [21, 108], Guitar: [40, 88], Violin: [55, 103], Flute: [60, 96], Other: [0, 127] };
       const KEY_FIFTHS = { "C major": 0, "G major": 1, "D major": 2, "A major": 3, "E major": 4, "B major": 5, "F# major": 6, "C# major": 7, "F major": -1, "Bb major": -2, "Eb major": -3, "Ab major": -4, "Db major": -5, "Gb major": -6, "Cb major": -7, "A minor": 0, "E minor": 1, "B minor": 2, "F# minor": 3, "C# minor": 4, "G# minor": 5, "D# minor": 6, "A# minor": 7, "D minor": -1, "G minor": -2, "C minor": -3, "F minor": -4, "Bb minor": -5, "Eb minor": -6, "Ab minor": -7 };
       const PIANO_KEY_MAP = { z: 60, s: 61, x: 62, d: 63, c: 64, v: 65, g: 66, b: 67, h: 68, n: 69, j: 70, m: 71, q: 72, "2": 73, w: 74, "3": 75, e: 76, r: 77, "5": 78, t: 79, "6": 80, y: 81, "7": 82, u: 83, i: 84 };
-      const state = { projects: [], currentId: null, view: "studio", filter: "", undo: [], redo: [], audio: null, sources: [], sampleBuffers: new Map(), sampleLoading: new Map(), samplePromise: null, playTimer: null, stopTimer: null, playbackScheduleTimer: null, playbackFrame: null, playback: null, playing: false, playStarted: 0, playLength: 0, playbackStartBeat: 0, playbackEndBeat: 0, practiceStart: 1, practiceEnd: 0, practiceSpeed: 1, practiceHand: "both", practiceLoop: false, pendingDeleteId: null, deletedIds: [], noteNamesVisible: false, notePage: 0, selectedNoteIds: new Set(), reviewHidden: false, toastTimer: null, apiHealth: null, songProjectId: null, songInstrumentProjectId: null, songTab: "upload", songMode: "medium", songInstrument: "Piano", songAnalyzeInstrument: "Auto", songView: "tab", guitarTuning: "standard", guitarCapo: 0, songSearchResults: [], songTracks: null, songActiveTrack: null, songPreview: null, songAudioUrls: {}, songJob: null, songLoading: false, songShowAll: false, songHydrating: null, practiceTool: "section", practiceFocusId: null, practiceTempo: null, practiceMetronome: false, practiceCountIn: false, loopPass: 0, practiceHistory: [], coach: null, coachFeedback: null, coachSaved: false, coachMidiStatus: "", micStatus: "", micListening: false, micPending: [], coachTiming: [], coachHistoryEntry: null, midiAccess: null, chordRound: null, chordSelected: [], cloud: { config: null, session: null, user: null, ready: false, syncTimer: null, syncing: false, syncAgain: false } };
+      const state = { projects: [], currentId: null, view: "studio", filter: "", undo: [], redo: [], audio: null, sources: [], sampleBuffers: new Map(), sampleLoading: new Map(), samplePromise: null, playTimer: null, stopTimer: null, playbackScheduleTimer: null, playbackFrame: null, playback: null, playing: false, playStarted: 0, playLength: 0, playbackStartBeat: 0, playbackEndBeat: 0, practiceStart: 1, practiceEnd: 0, practiceSpeed: 1, practiceHand: "both", practiceLoop: false, pendingDeleteId: null, deletedIds: [], noteNamesVisible: false, notePage: 0, selectedNoteIds: new Set(), reviewHidden: false, toastTimer: null, apiHealth: null, songProjectId: null, songInstrumentProjectId: null, songTab: "upload", songMode: "medium", songInstrument: "Piano", songAnalyzeInstrument: "Auto", songView: "tab", guitarTuning: "standard", guitarCapo: 0, songLoop: false, songCountIn: false, songSpeed: 1, songLoopStart: 1, songLoopEnd: 0, songCountInToken: null, songSearchResults: [], songTracks: null, songActiveTrack: null, songPreview: null, songAudioUrls: {}, songJob: null, songLoading: false, songShowAll: false, songHydrating: null, practiceTool: "section", practiceFocusId: null, practiceTempo: null, practiceMetronome: false, practiceCountIn: false, loopPass: 0, practiceHistory: [], coach: null, coachFeedback: null, coachSaved: false, coachMidiStatus: "", micStatus: "", micListening: false, micPending: [], coachTiming: [], coachHistoryEntry: null, midiAccess: null, chordRound: null, chordSelected: [], cloud: { config: null, session: null, user: null, ready: false, syncTimer: null, syncing: false, syncAgain: false } };
       const PLAYBACK_SOUNDS = ["Piano", "Guitar", "Violin", "Flute", "Synth"];
       const CHORD_PITCH_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
       const CHORD_SHAPES = [
@@ -308,6 +308,26 @@
         const currentProject = current();
         if (currentProject && (currentProject.source?.kind === "song" || currentProject.source?.audioStored || currentProject.source?.audioUrl)) return currentProject;
         return null;
+      }
+      function songLoopBounds(project) {
+        const maxMeasure = Math.max(1, Number(project?.measureCount) || 1, ...(project?.notes || []).map(note => Number(note.measure) || 1));
+        const start = Math.min(maxMeasure, Math.max(1, Math.round(Number(state.songLoopStart) || 1)));
+        const end = Math.min(maxMeasure, Math.max(start, Math.round(Number(state.songLoopEnd) || maxMeasure)));
+        return { maxMeasure, start, end };
+      }
+      function songLoopTimesFor(project) {
+        const bounds = songLoopBounds(project);
+        return SonoraPractice.songLoopTimes({ meter: project?.meter || "4/4", tempo: project?.tempo || 96, measureCount: bounds.maxMeasure, startMeasure: bounds.start, endMeasure: bounds.end });
+      }
+      function updateSongPlayerText() {
+        const project = activeSongProject();
+        if (!project) return;
+        const bounds = songLoopBounds(project);
+        const speed = SonoraPractice.normalizeSpeed(state.songSpeed);
+        const note = $("#song-loop-note");
+        if (note) note.textContent = `${state.songLoop ? `Looping measures ${bounds.start}–${bounds.end}` : `Full song · measures 1–${bounds.maxMeasure}`} · speed ${speed}× · ${state.songCountIn ? "count-in on" : "count-in off"}${speed < 1 ? " · slower playback" : ""}`;
+        const arrangementNote = $("#song-arrangement-loop-note");
+        if (arrangementNote) arrangementNote.textContent = `Arrangement uses the song player loop, count-in, and speed: ${state.songLoop ? `measures ${bounds.start}–${bounds.end}` : "full score"} · ${state.songCountIn ? "1-bar count-in" : "no count-in"} · ${speed}×${state.songLoop ? " · repeat on" : ""}.`;
       }
       function detectChordWeights(weights) {
         const entries = Object.entries(weights).map(([pc, value]) => [Number(pc), Number(value)]);
@@ -2330,6 +2350,8 @@
         const songChordDiagrams = guitarSong ? guitarChordDiagrams(timeline) : "";
         const audioUrl = audioSourceFor(project);
         const audioReady = Boolean(audioUrl || project.source?.audioStored);
+        const loopBounds = songLoopBounds(project);
+        const songSpeed = SonoraPractice.normalizeSpeed(state.songSpeed);
         const chordSteps = timeline.length ? timeline.map(chord => `<button class="chord-step" type="button" data-action="seek-chord" data-measure="${chord.measure}" data-beat="${chord.beat}"><b>${esc(chord.name)}</b><span>m.${chord.measure} · beat ${beatLabel(chord.beat)}</span></button>`).join("") : `<div class="result-empty">No chord segments were detected yet. Try Hard mode or edit notes in Studio.</div>`;
         const modeButtons = Object.entries(SONG_MODES).map(([key, info]) => `<button class="mode-button ${state.songMode === key ? "active" : ""}" type="button" data-action="song-mode" data-mode="${key}">${info.label}<span>${info.hint}</span></button>`).join("");
         const instrumentPills = PLAYBACK_SOUNDS.map(sound => `<button class="instrument-pill ${state.songInstrument === sound ? "active" : ""}" type="button" data-action="song-instrument" data-instrument="${sound}">${sound}</button>`).join("");
@@ -2338,12 +2360,12 @@
           <section class="song-now"><div><span class="eyebrow">Song workspace</span><h2>${esc(project.title)}</h2><p>${sourceLabel} · ${project.notes.length} detected notes · ${maxMeasure} measures · ${project.tempo} BPM</p>${instrumentDetectionHtml(project)}</div><div class="song-now-actions"><button class="button" type="button" data-action="open-studio">Open in Studio</button><button class="button primary" type="button" data-action="song-save-mode">Save ${SONG_MODES[state.songMode].label} mode as score</button></div></section>
           <div class="song-grid">
             <div class="song-workspace" style="gap:16px">
-              <section class="card song-player-card" aria-label="Song audio player"><div class="card-head"><div><h2>Play the song</h2><p>${sourceLabel}</p></div><span class="pill ${audioReady ? "green" : "amber"}">${audioReady ? "Audio ready" : "Audio not saved"}</span></div><audio id="song-audio" preload="metadata" ${audioUrl ? `src="${esc(audioUrl)}"` : ""}></audio>${audioReady ? `<div class="audio-shell"><div class="audio-transport"><button class="play-button audio-play" type="button" data-action="song-toggle">▶ Play song</button><input class="audio-seek" id="song-seek" type="range" min="0" max="100" step="0.01" value="0" aria-label="Seek in song"><span class="audio-time" id="song-time">0:00 / 0:00</span></div><div class="audio-options"><label>Speed<select id="song-speed"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option></select></label><label>Volume<input id="song-volume" type="range" min="0" max="1" step="0.02" value="0.9" aria-label="Song volume"></label><span class="play-status" id="song-audio-state">Press play to hear the full song.</span></div></div>` : `<div class="audio-empty">The song audio is not available in this browser. Upload the file again or open the source link to play it.</div>`}</section>
+              <section class="card song-player-card" aria-label="Song audio player"><div class="card-head"><div><h2>Play the song</h2><p>${sourceLabel}</p></div><span class="pill ${audioReady ? "green" : "amber"}">${audioReady ? "Audio ready" : "Audio not saved"}</span></div><audio id="song-audio" preload="metadata" ${audioUrl ? `src="${esc(audioUrl)}"` : ""}></audio>${audioReady ? `<div class="audio-shell"><div class="audio-transport"><button class="play-button audio-play" type="button" data-action="song-toggle">▶ Play song</button><input class="audio-seek" id="song-seek" type="range" min="0" max="100" step="0.01" value="0" aria-label="Seek in song"><span class="audio-time" id="song-time">0:00 / 0:00</span></div><div class="audio-options"><label>Speed<select id="song-speed">${SonoraPractice.SONG_SPEEDS.map(speed => `<option value="${speed}" ${Math.abs(songSpeed - speed) < 0.001 ? "selected" : ""}>${speed}×</option>`).join("")}</select></label><label>Volume<input id="song-volume" type="range" min="0" max="1" step="0.02" value="0.9" aria-label="Song volume"></label><label class="practice-loop"><input id="song-loop" type="checkbox" ${state.songLoop ? "checked" : ""}> Loop</label><label class="practice-loop"><input id="song-count-in" type="checkbox" ${state.songCountIn ? "checked" : ""}> 1-bar count-in</label><label>Loop from<input id="song-loop-start" type="number" min="1" max="${loopBounds.maxMeasure}" value="${loopBounds.start}" aria-label="Loop start measure"></label><label>To measure<input id="song-loop-end" type="number" min="1" max="${loopBounds.maxMeasure}" value="${loopBounds.end}" aria-label="Loop end measure"></label><span class="play-status" id="song-audio-state">Press play to hear the full song.</span></div><p class="song-loop-note" id="song-loop-note">${state.songLoop ? `Looping measures ${loopBounds.start}–${loopBounds.end}` : `Full song · measures 1–${loopBounds.maxMeasure}`} · speed ${songSpeed}× · ${state.songCountIn ? "count-in on" : "count-in off"}${songSpeed < 1 ? " · slower playback" : ""}</p></div>` : `<div class="audio-empty">The song audio is not available in this browser. Upload the file again or open the source link to play it.</div>`}</section>
               <section class="card" aria-label="Chord chart"><div class="card-head"><div><h2>Chord chart</h2><p>Estimated from the detected notes. Click a chord to jump to that moment.</p></div><span class="note-count">${timeline.length} chord${timeline.length === 1 ? "" : "s"}</span></div><div class="song-chord-now"><span>Now playing</span><b id="song-current-chord">${timeline[0] ? esc(timeline[0].name) : "—"}</b><span>· ${esc(state.songMode)} preview · ${arranged.notes.length} notes</span></div><div class="chord-timeline" id="chord-timeline">${chordSteps}</div>${songChordDiagrams ? `<div class="guitar-chord-section"><h3>Guitar chord shapes</h3>${songChordDiagrams}</div>` : ""}</section>
               <section class="card" aria-label="Arrangement notation"><div class="song-section-head"><div><h3>${SONG_MODES[state.songMode].label} arrangement preview</h3><span>${arranged.notes.length} notes for ${esc(state.songInstrument)} playback. ${guitarSong && state.songView !== "notation" ? "Guitar TAB keeps string and fret numbers. " : ""}Measures keep one fixed box size.</span></div><div class="song-preview-actions">${guitarSong ? `<div class="song-view-toggle" role="group" aria-label="Arrangement view"><button class="button ${state.songView !== "notation" ? "active" : ""}" type="button" data-action="song-view" data-song-view="tab">TAB</button><button class="button ${state.songView === "notation" ? "active" : ""}" type="button" data-action="song-view" data-song-view="notation">Staff</button></div>` : ""}${maxMeasure > 48 ? `<button class="button" type="button" data-action="song-show-all">${state.songShowAll ? "Show fewer measures" : `Show all ${maxMeasure} measures`}</button>` : ""}</div></div>${guitarSong && state.songView !== "notation" ? songTab : `<div class="song-notation-scroll"><div class="measure-grid">${measures}</div></div>`}</section>
             </div>
             <aside class="song-workspace" style="gap:14px">
-              <section class="card song-mode-card" aria-label="Practice mode"><span class="eyebrow">Arrangement</span><h2 style="margin:4px 0 12px;font:700 17px var(--display)">Choose difficulty &amp; instrument</h2>${guitarSong ? guitarTuningControls() : ""}<div class="mode-bar" role="group" aria-label="Difficulty">${modeButtons}</div><div class="instrument-pills" role="group" aria-label="Arrangement instrument">${instrumentPills}</div><div class="arrangement-actions"><button class="play-button" type="button" data-action="song-arrangement-toggle">${state.playing && state.playback?.context === "song" ? "■ Stop arrangement" : "▶ Play arrangement"}</button><button class="button" type="button" data-action="song-save-mode">Save as score</button><span class="arrangement-status" id="song-arrangement-status">${state.playing && state.playback?.context === "song" ? "Playing arrangement…" : `${SONG_MODES[state.songMode].hint} · ${state.songInstrument} tone · ${project.tempo} BPM`}</span></div></section>
+              <section class="card song-mode-card" aria-label="Practice mode"><span class="eyebrow">Arrangement</span><h2 style="margin:4px 0 12px;font:700 17px var(--display)">Choose difficulty &amp; instrument</h2>${guitarSong ? guitarTuningControls() : ""}<div class="mode-bar" role="group" aria-label="Difficulty">${modeButtons}</div><div class="instrument-pills" role="group" aria-label="Arrangement instrument">${instrumentPills}</div><div class="arrangement-actions"><button class="play-button" type="button" data-action="song-arrangement-toggle">${state.playing && state.playback?.context === "song" ? "■ Stop arrangement" : "▶ Play arrangement"}</button><button class="button" type="button" data-action="song-save-mode">Save as score</button><span class="arrangement-status" id="song-arrangement-status">${state.playing && state.playback?.context === "song" ? "Playing arrangement…" : `${SONG_MODES[state.songMode].hint} · ${state.songInstrument} tone · ${project.tempo} BPM`}</span></div><p class="song-loop-note" id="song-arrangement-loop-note">Arrangement uses the song player loop, count-in, and speed: ${state.songLoop ? `measures ${loopBounds.start}–${loopBounds.end}` : "full score"} · ${state.songCountIn ? "1-bar count-in" : "no count-in"} · ${songSpeed}×${state.songLoop ? " · repeat on" : ""}.</p></section>
               <section class="card song-mode-card"><span class="eyebrow">Practice tip</span><h3 style="margin:5px 0 8px;font:700 14px var(--display)">Play along with the real song</h3><p style="margin:0;color:var(--muted);font-size:12px;line-height:1.6">Start the original song, then choose a mode and instrument. Easy keeps the melody and bass roots. Medium adds broken chords. Hard plays every detected note. Use the song speed menu to slow the original track.</p><div class="notice-list" style="padding:12px 0 0"><div class="notice-item"><span class="notice-mark">!</span><span>Chords and full-song transcriptions are estimates. Check them by ear before using them for performance or study.</span></div></div></section>
             </aside>
           </div>
@@ -2362,8 +2384,9 @@
         const toggle = document.querySelector('[data-action="song-toggle"]');
         if (toggle) toggle.textContent = audio.paused ? "▶ Play song" : "■ Pause song";
         const stateNode = $("#song-audio-state");
+        const speedLabel = SonoraPractice.normalizeSpeed(state.songSpeed) !== 1 ? ` · ${SonoraPractice.normalizeSpeed(state.songSpeed)}×` : "";
         if (stateNode && audio.error) stateNode.textContent = "This audio could not play directly. Open the source or upload the file again.";
-        else if (stateNode && !audio.paused) stateNode.textContent = `Playing original song · ${formatTime(currentTime)}`;
+        else if (stateNode && !audio.paused) stateNode.textContent = `Playing original song · ${formatTime(currentTime)}${speedLabel}`;
         else if (stateNode && duration) stateNode.textContent = "Press play to hear the full song.";
         highlightSongChord();
       }
@@ -2393,11 +2416,31 @@
       function bindSongAudioElement(audio, project) {
         if (!audio || audio.dataset.songBound === "1") return;
         audio.dataset.songBound = "1";
-        audio.addEventListener("loadedmetadata", updateSongAudioUi);
-        audio.addEventListener("timeupdate", () => { updateSongAudioUi(); });
+        audio.addEventListener("loadedmetadata", () => { audio.playbackRate = SonoraPractice.normalizeSpeed(state.songSpeed); updateSongAudioUi(); });
+        audio.addEventListener("timeupdate", () => {
+          if (state.songLoop) {
+            const projectNow = activeSongProject();
+            const times = projectNow ? songLoopTimesFor(projectNow) : null;
+            if (times && audio.currentTime >= times.endSeconds - 0.02) {
+              try { audio.currentTime = times.startSeconds; } catch (_) { /* metadata may not be ready */ }
+            }
+          }
+          updateSongAudioUi();
+        });
         audio.addEventListener("play", updateSongAudioUi);
         audio.addEventListener("pause", updateSongAudioUi);
-        audio.addEventListener("ended", () => { updateSongAudioUi(); });
+        audio.addEventListener("ended", () => {
+          if (state.songLoop) {
+            const projectNow = activeSongProject();
+            const times = projectNow ? songLoopTimesFor(projectNow) : null;
+            if (times) {
+              try { audio.currentTime = times.startSeconds; } catch (_) { /* metadata may not be ready */ }
+              audio.play().catch(() => {});
+              return;
+            }
+          }
+          updateSongAudioUi();
+        });
         audio.addEventListener("error", () => {
           const stateNode = $("#song-audio-state");
           if (stateNode) stateNode.textContent = "This audio could not play directly. Open the source or upload the file again.";
@@ -2434,14 +2477,68 @@
           updateSongAudioUi();
         }
       }
+      function cancelSongCountIn(audio = null) {
+        const active = state.songCountInToken;
+        state.songCountInToken = null;
+        if (active) { clearTimeout(active.timeout); clearInterval(active.interval); }
+        if (audio) audio.pause();
+        const toggle = document.querySelector('[data-action="song-toggle"]');
+        if (toggle) toggle.textContent = "▶ Play song";
+      }
+      async function startSongAudioPlayback(audio, project) {
+        const times = songLoopTimesFor(project);
+        audio.playbackRate = SonoraPractice.normalizeSpeed(state.songSpeed);
+        if (state.songLoop) {
+          const at = Number(audio.currentTime) || 0;
+          if (at < times.startSeconds - .05 || at >= times.endSeconds - .02) {
+            try { audio.currentTime = times.startSeconds; } catch (_) { /* metadata may not be ready */ }
+          }
+        }
+        await audio.play();
+        updateSongAudioUi();
+      }
+      async function playSongCountIn(project, audio) {
+        const speed = SonoraPractice.normalizeSpeed(state.songSpeed);
+        const beats = Math.max(1, Math.round(SonoraPractice.meterBeats(project.meter)));
+        const bpm = SonoraPractice.effectiveTempo(project.tempo, null, speed);
+        const secondsPerBeat = 60 / Math.max(20, bpm);
+        const active = { timeout: null, interval: null };
+        state.songCountInToken = active;
+        const stateNode = $("#song-audio-state");
+        const toggle = document.querySelector('[data-action="song-toggle"]');
+        if (toggle) toggle.textContent = "Cancel count-in";
+        try {
+          await prepareAudioContext();
+          const master = createPlaybackMaster();
+          const now = state.audio.currentTime + .05;
+          for (let beat = 0; beat < beats; beat++) scheduleMetronomeClick(now + beat * secondsPerBeat, beat === 0, master);
+          setTimeout(() => { try { master.disconnect(); } catch (_) { /* already disconnected */ } }, Math.ceil((beats * secondsPerBeat + .5) * 1000));
+        } catch (_) { /* The count-in can stay silent if audio output is blocked. */ }
+        let remaining = beats;
+        if (stateNode) stateNode.textContent = `Count-in · ${remaining}`;
+        active.interval = setInterval(() => {
+          remaining -= 1;
+          if (stateNode) stateNode.textContent = remaining > 0 ? `Count-in · ${remaining}` : "Starting the song…";
+        }, secondsPerBeat * 1000);
+        active.timeout = setTimeout(async () => {
+          clearInterval(active.interval);
+          if (state.songCountInToken !== active) return;
+          state.songCountInToken = null;
+          try { await startSongAudioPlayback(audio, project); }
+          catch (error) { showToast(`Could not play the song: ${error.message}`); }
+        }, Math.round(beats * secondsPerBeat * 1000));
+      }
       async function toggleSongAudio() {
         const audio = $("#song-audio");
         const project = activeSongProject();
         if (!audio || !project) return;
         if (!audio.getAttribute("src")) { showToast("The song audio is still loading or is not available. Upload the file again if needed."); return; }
+        if (state.songCountInToken) { cancelSongCountIn(audio); updateSongAudioUi(); return; }
         try {
-          if (audio.paused) await audio.play(); else audio.pause();
-          updateSongAudioUi();
+          if (!audio.paused) { audio.pause(); updateSongAudioUi(); return; }
+          audio.playbackRate = SonoraPractice.normalizeSpeed(state.songSpeed);
+          if (state.songCountIn) { await playSongCountIn(project, audio); return; }
+          await startSongAudioPlayback(audio, project);
         } catch (error) {
           showToast(`Could not play the song: ${error.message}`);
         }
@@ -2661,6 +2758,7 @@
         if (!["studio", "library", "practice", "songs", "discover"].includes(view)) return;
         if (state.playing && view !== state.view) stopPlayback(false);
         if (view !== "practice" && state.micListening) stopMicCoach(false);
+        if (state.songCountInToken && view !== state.songs && view !== "discover") cancelSongCountIn($("#song-audio"));
         const audio = $("#song-audio");
         if (audio && !audio.paused) audio.pause();
         state.view = view;
@@ -3750,7 +3848,11 @@
         const arranged = cached && cached.projectId === project.id && cached.mode === state.songMode ? cached.project : arrangementProject(project, state.songMode);
         if (!arranged.notes.length) { showToast("No notes were generated for this mode. Try another mode or check the score."); return; }
         const maxMeasure = Math.max(1, arranged.measureCount || 1, ...arranged.notes.map(note => note.measure || 1));
-        await startPlayback(arranged, arranged.notes, { context: "song", sound: state.songInstrument, speed: 1, startMeasure: 1, endMeasure: maxMeasure });
+        const songMaxMeasure = songLoopBounds(project).maxMeasure;
+        const loopTimes = SonoraPractice.songLoopTimes({ meter: arranged.meter || project.meter, tempo: project.tempo, measureCount: Math.max(songMaxMeasure, maxMeasure), startMeasure: state.songLoopStart, endMeasure: state.songLoopEnd });
+        const startMeasure = state.songLoop ? Math.min(maxMeasure, loopTimes.startMeasure) : 1;
+        const endMeasure = state.songLoop ? Math.min(maxMeasure, Math.max(startMeasure, loopTimes.endMeasure)) : maxMeasure;
+        await startPlayback(arranged, arranged.notes, { context: "song", sound: state.songInstrument, speed: SonoraPractice.normalizeSpeed(state.songSpeed), startMeasure, endMeasure, loop: state.songLoop, countIn: state.songCountIn });
       }
       function highlightPlayback() {
         const playback = state.playback;
@@ -3769,6 +3871,10 @@
           if (status) status.textContent = `Count in · ${remaining}`;
           const practiceStatus = $("#practice-live-status");
           if (practiceStatus) practiceStatus.textContent = `Count in · ${remaining}`;
+          if (playback.context === "song") {
+            const songStatus = $("#song-arrangement-status");
+            if (songStatus) songStatus.textContent = `Count in · ${remaining} · ${SonoraPractice.normalizeSpeed(state.songSpeed)}× · ${playback.loop ? "loop on" : "single pass"}`;
+          }
           const progress = $("#play-progress");
           if (progress) progress.style.width = "0%";
           const practiceProgress = $("#practice-progress");
@@ -3802,7 +3908,7 @@
         const percent = musicTotal ? Math.min(100, Math.max(0, elapsed / musicTotal * 100)) : 0;
         if (playback.context === "song") {
           const status = $("#song-arrangement-status");
-          if (status) status.textContent = `Measure ${measure} · beat ${Math.floor(localBeat) + 1} · ${SONG_MODES[state.songMode]?.label || state.songMode} · ${playback.sound}`;
+          if (status) status.textContent = `Measure ${measure} · beat ${Math.floor(localBeat) + 1} · ${SONG_MODES[state.songMode]?.label || state.songMode} · ${playback.sound}${playback.loop ? ` · loop ${playback.loopIndex}` : ""} · ${SonoraPractice.normalizeSpeed(state.songSpeed)}×`;
           highlightSongChord(measure, localBeat);
         } else {
           const status = $("#play-status");
@@ -4050,7 +4156,20 @@
           return;
         }
         if (input.id === "song-seek") { const audio = $("#song-audio"); if (audio && Number.isFinite(Number(input.value))) { audio.currentTime = Number(input.value); updateSongAudioUi(); } return; }
-        if (input.id === "song-speed") { const audio = $("#song-audio"); if (audio) audio.playbackRate = Math.max(.5, Math.min(2, Number(input.value) || 1)); return; }
+        if (input.id === "song-speed") { state.songSpeed = SonoraPractice.normalizeSpeed(input.value); const audio = $("#song-audio"); if (audio) audio.playbackRate = state.songSpeed; updateSongPlayerText(); return; }
+        if (input.id === "song-loop") { state.songLoop = input.checked; updateSongPlayerText(); return; }
+        if (input.id === "song-count-in") { state.songCountIn = input.checked; updateSongPlayerText(); return; }
+        if (input.id === "song-loop-start" || input.id === "song-loop-end") {
+          const project = activeSongProject();
+          if (!project) return;
+          const maxMeasure = songLoopBounds(project).maxMeasure;
+          if (input.id === "song-loop-start") state.songLoopStart = input.value; else state.songLoopEnd = input.value;
+          state.songLoopStart = Math.min(maxMeasure, Math.max(1, Math.round(Number(state.songLoopStart) || 1)));
+          state.songLoopEnd = Math.min(maxMeasure, Math.max(state.songLoopStart, Math.round(Number(state.songLoopEnd) || maxMeasure)));
+          input.value = input.id === "song-loop-start" ? state.songLoopStart : state.songLoopEnd;
+          updateSongPlayerText();
+          return;
+        }
         if (input.id === "song-volume") { const audio = $("#song-audio"); if (audio) audio.volume = Math.max(0, Math.min(1, Number(input.value) || .9)); return; }
         if (input.id === "play-volume") {
           if (state.playing && state.playback?.master) {
