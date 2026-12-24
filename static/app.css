@@ -758,3 +758,44 @@ label.file-label { display: inline-flex; min-height: 40px; align-items: center; 
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
   .job-progress-track > span { transition: none; }
 }
+
+/* Clear practice guidance: press versus hold, exact target, hand position, next up */
+.practice-focus { display: grid; gap: 10px; margin: 12px 0; }
+.guide-card { padding: 14px 16px; border: 1px solid #d9e4dc; border-left: 5px solid #2f7f55; border-radius: 14px; background: #f7fbf8; }
+.guide-card.hold { border-left-color: #b9751a; background: #fff9ec; border-color: #efd9b5; }
+.guide-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.guide-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font: 800 10.5px/1.2 var(--display, Georgia, serif); letter-spacing: .08em; color: #fff; background: #2f7f55; }
+.guide-badge.hold { background: #b9751a; }
+.guide-badge i { display: inline-block; width: 10px; height: 10px; }
+.guide-badge.press i { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 8px solid #fff; }
+.guide-badge.hold i { width: 8px; height: 10px; border-left: 3px solid #fff; border-right: 3px solid #fff; }
+.guide-title { margin: 8px 0 4px; font: 800 22px var(--display, Georgia, serif); color: #1f2a24; letter-spacing: -.3px; }
+.guide-chord { margin: 0 0 4px; font-size: 12px; color: var(--muted, #6f6a60); }
+.guide-summary { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: #33443a; }
+.guide-notes { display: grid; gap: 8px; }
+.guide-note { padding: 10px 12px; border: 1px solid #e4e9e3; border-radius: 11px; background: #fffdf8; }
+.guide-note-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+.guide-index { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #e8efe9; color: #33443a; font: 700 11px/1 inherit; }
+.guide-pitch { font: 800 18px var(--display, Georgia, serif); color: #1f2a24; }
+.guide-lines { margin: 0; display: grid; gap: 4px; }
+.guide-lines > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; align-items: baseline; }
+.guide-lines dt { font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted, #6f6a60); }
+.guide-lines dd { margin: 0; font-size: 12.5px; line-height: 1.45; color: #2a352f; }
+.next-up { padding: 12px 14px; border: 1px solid #e5e0d3; border-radius: 13px; background: #fffdf8; }
+.next-up-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; font-size: 11px; color: var(--muted, #6f6a60); }
+.next-up-strip { list-style: none; margin: 0; padding: 0 0 4px; display: flex; gap: 8px; overflow-x: auto; }
+.next-up-item { flex: 0 0 auto; min-width: 104px; display: grid; gap: 3px; padding: 8px 10px; border: 1px solid #e5e0d3; border-radius: 10px; background: #fffdf8; opacity: var(--fade, 1); }
+.next-up-item.is-current { border: 2px solid #2f7f55; background: #eef7f1; box-shadow: 0 2px 8px rgba(20, 107, 82, .12); }
+.next-up-item.is-current.hold { border-color: #b9751a; background: #fff6e6; }
+.next-up-number { font: 800 9.5px/1.2 var(--display, Georgia, serif); letter-spacing: .08em; text-transform: uppercase; color: #2f7f55; }
+.next-up-item.is-current.hold .next-up-number { color: #b9751a; }
+.next-up-item b { font: 700 13px var(--display, Georgia, serif); color: #1f2a24; white-space: nowrap; }
+.next-up-item small { font-size: 10px; color: var(--muted, #6f6a60); white-space: nowrap; }
+.next-up-action { font-size: 9.5px; font-weight: 700; letter-spacing: .06em; color: #2f7f55; }
+.next-up-item.hold .next-up-action { color: #b9751a; }
+.practice-note.is-current { border-color: #2f7f55; background: #eef7f1; box-shadow: inset 3px 0 0 #2f7f55; }
+.order-mark circle { fill: #fffdf8; stroke: #2f7f55; stroke-width: 1.2; }
+.order-mark text { font: 700 8px/1 "DM Sans", Arial, sans-serif; fill: #1f5c40; }
+@media (max-width: 720px) {
+  .guide-lines > div { grid-template-columns: 1fr; gap: 1px; }
+}

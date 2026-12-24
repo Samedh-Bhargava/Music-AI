@@ -486,6 +486,7 @@
     const showDynamics = options.showDynamics !== false;
     const showArticulations = options.showArticulations !== false;
     const selectedIds = options.selectedIds instanceof Set ? options.selectedIds : new Set();
+    const orderNumbers = options.orderNumbers && typeof options.orderNumbers === "object" ? options.orderNumbers : {};
     if (!notes.length && !rests.length) {
       return `<article class="measure" data-measure="${measureNumber}"><div class="measure-top"><span>Measure ${measureNumber}</span><span>${escapeXml(project.meter)}</span></div><div class="measure-empty">Empty measure</div></article>`;
     }
@@ -545,6 +546,14 @@
           note.finger ? `finger ${note.finger}` : "",
           note.dynamic ? `dynamic ${note.dynamic}` : ""
         ].filter(Boolean).join(", ");
+        const order = orderNumbers[note.id];
+        const orderBadge = order != null && headIndex === 0 && !note.grace
+          ? (() => {
+            const badgeX = Math.max(12, Math.min(layout.width - 12, x + (above ? -11 : 11)));
+            const badgeY = Math.max(10, Math.min(VIEW_HEIGHT - 10, y - 10));
+            return `<g class="order-mark" aria-label="Note order ${escapeXml(order)}"><title>Play order ${escapeXml(order)}</title><circle cx="${round(badgeX)}" cy="${round(badgeY)}" r="6.5"/><text x="${round(badgeX)}" y="${round(badgeY + 2.8)}" text-anchor="middle">${escapeXml(order)}</text></g>`;
+          })()
+          : "";
         const classes = ["score-note"];
         if (note.grace) classes.push("grace-note-group");
         if (isDetached(note)) classes.push("is-detached");
@@ -554,7 +563,7 @@
         if (note.slurStart || note.slurStop) classes.push("is-slurred");
         if (selectedIds.has(note.id)) classes.push("is-selected");
         if (note.confidence != null && Number(note.confidence) < 0.45) classes.push("is-uncertain");
-        return `<g class="${classes.join(" ")}" data-note-id="${escapeXml(note.id)}" data-note-pitch="${escapeXml(note.pitch)}" data-note-measure="${measureNumber}" data-note-beat="${escapeXml(note.beat)}" data-note-kind="${escapeXml(event.family.id)}" data-note-articulation="${escapeXml(summary)}" data-note-finger="${escapeXml(note.finger || "")}" data-note-dynamic="${escapeXml(note.dynamic || "")}" data-note-tie="${isTied(note) ? "true" : "false"}" data-note-slur="${note.slurStart || note.slurStop ? "true" : "false"}" data-note-duration="${escapeXml(note.duration)}"><title>${escapeXml(title)}</title>${ledgerLines.join("")}${accidental}${head}${dot}${ornamentSvg}${marks}</g>`;
+        return `<g class="${classes.join(" ")}" data-note-id="${escapeXml(note.id)}" data-note-pitch="${escapeXml(note.pitch)}" data-note-measure="${measureNumber}" data-note-beat="${escapeXml(note.beat)}" data-note-kind="${escapeXml(event.family.id)}" data-note-articulation="${escapeXml(summary)}" data-note-finger="${escapeXml(note.finger || "")}" data-note-dynamic="${escapeXml(note.dynamic || "")}" data-note-tie="${isTied(note) ? "true" : "false"}" data-note-slur="${note.slurStart || note.slurStop ? "true" : "false"}" data-note-duration="${escapeXml(note.duration)}" data-note-order="${order != null ? escapeXml(order) : ""}"><title>${escapeXml(title)}</title>${ledgerLines.join("")}${orderBadge}${accidental}${head}${dot}${ornamentSvg}${marks}</g>`;
       }).join("");
       const stemless = event.duration >= 3.5;
       const stem = stemless || noteNamesVisible ? "" : `<line class="note-stem stem-${event.direction}" x1="${round(event.stemX)}" y1="${round(event.stemStartY)}" x2="${round(event.stemX)}" y2="${round(event.stemEndY)}"/>`;
