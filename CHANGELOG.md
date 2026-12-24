@@ -1,5 +1,49 @@
 # Changelog
 
+## Desktop 1.2.2 — Clear guidance, mic grading, samples, parts, Songs loop, and practice plan (2026-12-24)
+
+- Clearer practice guidance for piano, guitar, violin, and flute. For the
+  current note or chord, every practice screen shows the exact key, string +
+  fret + capo, or flute key, the finger number and hand position (for example
+  "finger 3 (middle) of left hand, thumb on middle C"), the note name with
+  octave, and whether to hold it (with how long) or press it. Press and hold
+  are different words with a badge icon.
+- Sequence help: a "next up" strip shows the next notes or chords, marks the
+  current one, and fades the rest in order. The score view adds order-number
+  badges on the notes. Measure boxes stay fixed and notes still do not overlap.
+- Microphone play-along grading for the Guided Coach. Pitch comes from the
+  device mic through autocorrelation and is graded by the same coach grader
+  as MIDI input. Timing compares held duration with the written note length
+  and is saved as mic timing in practice history. The mic stops when you
+  leave the practice screen or change tools.
+- Recorded instrument samples replace synth-only playback. Sixteen bundled
+  WAV samples (piano, guitar, violin, and flute, four roots each) are rendered
+  locally by `scripts/build-samples.py`; they are original synthesized
+  recordings, not third-party recordings. Notes use nearest-root resampling,
+  and the synth stays as the Synth sound and as a fallback.
+- Separate instrument parts in one score: per-part instrument, sound, mute,
+  solo, and playback. The Studio parts panel adds, edits, mutes, and solos
+  parts, the notes table has a part column, muted notes are dimmed in the
+  score, and playback uses each part's sound. Solo wins over mute.
+- Songs player loop, count-in, and slower speeds: 0.5×, 0.6×, 0.75×, 1×, and
+  1.25× speed, a measure loop window (from measure / to measure), and a one-bar
+  count-in. Loop, count-in, and speed also apply to the arrangement player.
+- Adaptive practice plan from weak measures with synced progress. Guided
+  Coach runs record per-measure first-try accuracy, skips, and wrong presses.
+  The Practice room plan card lists weak measures, merges adjacent weak
+  measures into one coach range, and starts the Guided Coach on that range.
+  Runs are mirrored into the score's `practiceProgress`, so they travel with
+  cloud library sync to other devices. Progress shows whether it syncs with
+  the account.
+- The desktop app is version 1.2.2. `desktop/server/`, `desktop/static/`, and
+  `desktop/index.html` match the web app, including the new
+  `static/guidance.js`, `static/mic.js`, `static/samples.js`,
+  `static/parts.js`, `static/plan.js`, and `static/samples/*.wav` files. The
+  service worker cache is `sonora-shell-v22`.
+- Added Node tests for guidance, mic pitch and timing, sample selection,
+  parts, Songs loop helpers, coach measure breakdown, and the adaptive plan.
+  The full JavaScript, Python, and eval suites pass.
+
 ## Desktop 1.2.1 — Instrument detection, guitar workspace, and instrument fingering (2026-12-23)
 
 - New instrument detection for audio and video analysis. Analyze defaults to

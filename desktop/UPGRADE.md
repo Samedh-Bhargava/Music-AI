@@ -1,4 +1,4 @@
-# Upgrade Sonora Desktop to version 1.2.1
+# Upgrade Sonora Desktop to version 1.2.2
 
 This guide replaces an older Sonora desktop app or source checkout with the new version. The new version keeps the same app id (`com.sonora.musicstudio`), so your saved scores stay in the app profile when you install over the old app.
 
@@ -34,7 +34,7 @@ npm run build:linux    # Linux
 ```
 
 - `npm run build:python` creates `desktop/python/dist/` with the local Python runtime, including the updated OMR, ffprobe lookup, and song analysis server code.
-- This version adds instrument detection, the guitar workspace, and instrument-specific fingering. Analyze now defaults to Auto-detect, and the new server modules `instruments.py` and `instrument_fingering.py` are included. The desktop static bundle includes `instruments.js`. The Practice Loop, Guided Note Coach, Chord Trainer, and Web MIDI permission from 1.2.0 are also included.
+- This version adds clear practice guidance (key or string/fret/capo or flute key, finger and hand position, press vs hold, next-up strip, score order badges), microphone play-along grading in the Guided Coach, sixteen bundled recorded instrument samples in `static/samples/`, separate instrument parts with mute, solo, and per-part sound, Songs player loop, count-in, and slower speeds, and an adaptive practice plan from weak measures with synced progress. The desktop static bundle includes the new `guidance.js`, `mic.js`, `samples.js`, `parts.js`, and `plan.js` modules plus `static/samples/*.wav`. The service worker cache is `sonora-shell-v22`. Instrument detection, the guitar workspace, instrument-specific fingering, Practice Loop, Guided Note Coach, and Chord Trainer from 1.2.0 and 1.2.1 are also included.
 - The build command runs `npm run sync:web` first. It copies the current website and `server/` into `desktop/`.
 - Build the Windows installer on Windows and the macOS disk image on macOS. The Linux AppImage builds on Linux.
 - Output files go to `desktop/dist/`:
