@@ -18,11 +18,24 @@ Open `index.html` directly if you only need the score editor. The analysis serve
 
 The Electron desktop app in `desktop/` serves the same website and starts the local Python server inside the app window. It loads the studio from the local server, so fonts, service worker assets, and API calls work the same way as the web version.
 
+Windows (install Node.js LTS from https://nodejs.org and Python 3.12 from https://www.python.org/downloads/ with **Add python.exe to PATH**; no virtual environment is needed):
+
+```bat
+cd desktop
+npm install --ignore-scripts
+npm run build:python
+npm run build:win
+```
+
+If `npm` is not recognized, open **Node.js command prompt** from the Start menu, or use `"C:\Program Files\nodejs\npm.cmd"` instead of `npm`. The installer is written to `desktop\dist\Sonora-Setup.exe`.
+
+Linux and macOS:
+
 ```bash
 cd desktop
 npm install --ignore-scripts
-npm run build:python   # optional: bundles a local Python runtime for audio and server features
-npm run build:linux    # or build:win / build:mac on that operating system
+npm run build:python   # bundles the Python runtime the app uses for the local server
+npm run build:linux    # or build:mac on macOS
 ```
 
 `npm run sync:web` copies the current `index.html`, `landing.html`, `sw.js`, `static/`, and `server/` into `desktop/`. The build scripts run this sync step first, so the desktop package always uses the current website. Installers are written to `desktop/dist/`. Set `SONORA_PYTHON` to use a specific Python executable when running the app without a bundled runtime. To install the new desktop version over an older app or project copy, follow [desktop/UPGRADE.md](desktop/UPGRADE.md).

@@ -1,5 +1,21 @@
 # Changelog
 
+## Desktop 1.2.3 — Windows build and video analysis fixes (2026-12-24)
+
+- Video analysis now resolves `ffprobe` and `ffmpeg` through
+  `SONORA_FFPROBE_BIN` / `SONORA_FFMPEG_BIN`, PATH, WinGet packages, and
+  common install folders in both the web server and the bundled desktop
+  server. The tools run through the guarded subprocess helper with a
+  timeout and an output limit instead of bare command names.
+- The Electron server environment now keeps a single `PATH` entry on
+  Windows, so the bundled Python and FFmpeg folders reach the local server
+  even when the system uses `Path`.
+- `npm run build:python` now finds `py -3`, `python`, or `python3`, and finds
+  the `uv` tool that pip installs beside Python on Windows. No manual
+  virtual environment is needed. The README and `desktop/UPGRADE.md` give
+  the exact Windows build commands.
+- The desktop app is version 1.2.3.
+
 ## Desktop 1.2.2 — Clear guidance, mic grading, samples, parts, Songs loop, and practice plan (2026-12-24)
 
 - Clearer practice guidance for piano, guitar, violin, and flute. For the

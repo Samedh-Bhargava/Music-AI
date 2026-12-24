@@ -1,6 +1,6 @@
 {
   "name": "sonora-desktop",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Sonora - Music score studio desktop app",
   "main": "electron/main.js",
   "scripts": {
@@ -10,7 +10,7 @@
     "build:win": "npm run sync:web && electron-builder --win",
     "build:mac": "npm run sync:web && electron-builder --mac",
     "build:linux": "npm run sync:web && electron-builder --linux",
-    "build:python": "python build/python_bundle.py"
+    "build:python": "node build/build_python.js"
   },
   "author": "Samedh Bhargava",
   "license": "MIT",
@@ -53,7 +53,9 @@
         "from": "python/dist",
         "to": "python",
         "filter": [
-          "**/*"
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc"
         ]
       },
       {

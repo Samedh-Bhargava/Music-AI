@@ -367,7 +367,7 @@ class UploadValidationTests(unittest.TestCase):
             )
 
             def run_process(command, **_kwargs):
-                if command[0] == "ffprobe":
+                if Path(command[0]).name.lower().startswith("ffprobe"):
                     return probe
                 Path(command[-1]).write_bytes(b"wav audio")
                 return SimpleNamespace(returncode=0, stdout="", stderr="")

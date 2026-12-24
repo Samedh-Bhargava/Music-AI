@@ -108,6 +108,11 @@ function serverEnvironment(projectRoot) {
     PYTHONPATH: path.join(projectRoot, 'server'),
     SONORA_ENABLE_YTDLP: process.env.SONORA_ENABLE_YTDLP || 'true',
   };
+  // Windows keeps the variable name as "Path". Remove it before setting PATH
+  // so the child process gets one path list with the bundled tools included.
+  for (const key of Object.keys(env)) {
+    if (key.toLowerCase() === 'path') delete env[key];
+  }
   const audiveris = path.join(resources, 'audiveris', 'bin', process.platform === 'win32' ? 'Audiveris.bat' : 'Audiveris');
   if (fs.existsSync(audiveris)) env.AUDIVERIS_BIN = audiveris;
   const tessdata = path.join(resources, 'tessdata');

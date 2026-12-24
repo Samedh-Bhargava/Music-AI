@@ -1740,7 +1740,7 @@ def _download_authorized_youtube(url: str, directory: Path, video: bool, setting
     downloaded = max(candidates, key=lambda path: path.stat().st_size)
     try:
         probe = run_guarded(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(downloaded)],
+            [tool_executable("ffprobe"), "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(downloaded)],
             timeout=30,
             cwd=directory,
             output_limit_bytes=settings.subprocess_output_limit_bytes,
@@ -1813,7 +1813,7 @@ async def transcribe_youtube(
         audio_path = directory / "audio.wav"
         result = await run_in_threadpool(
             run_guarded,
-            ["ffmpeg", "-nostdin", "-v", "error", "-i", str(downloaded), "-vn", "-ac", "1", "-ar", "22050", "-c:a", "pcm_s16le", "-y", str(audio_path)],
+            [tool_executable("ffmpeg"), "-nostdin", "-v", "error", "-i", str(downloaded), "-vn", "-ac", "1", "-ar", "22050", "-c:a", "pcm_s16le", "-y", str(audio_path)],
             timeout=settings.ffmpeg_timeout_seconds,
             cwd=directory,
             output_limit_bytes=settings.subprocess_output_limit_bytes,

@@ -1,4 +1,4 @@
-# Upgrade Sonora Desktop to version 1.2.2
+# Upgrade Sonora Desktop to version 1.2.3
 
 This guide replaces an older Sonora desktop app or source checkout with the new version. The new version keeps the same app id (`com.sonora.musicstudio`), so your saved scores stay in the app profile when you install over the old app.
 
@@ -22,24 +22,52 @@ If you copy the folder by hand, replace the old project files with the new proje
 
 ## 3. Build the desktop app on your operating system
 
-Use Node.js 20 or newer. Python 3.12 is used for the bundled server runtime.
+### Windows
+
+1. Install Node.js 20 or newer (LTS) from https://nodejs.org. The installer gives you `npm`. If `npm` is not recognized in a terminal, open **Node.js command prompt** from the Start menu, or use the full path `"C:\Program Files\nodejs\npm.cmd"` in place of `npm` below.
+2. Install Python 3.12 from https://www.python.org/downloads/. In the installer, tick **Add python.exe to PATH**. You do not need to create a virtual environment.
+3. Install FFmpeg for video analysis: open a terminal and run `winget install Gyan.FFmpeg`, or set `SONORA_FFPROBE_BIN` and `SONORA_FFMPEG_BIN` to the full `ffprobe.exe` and `ffmpeg.exe` paths.
+4. Open a terminal in your project folder and run these commands:
+
+```bat
+cd desktop
+npm install --ignore-scripts
+npm run build:python
+npm run build:win
+```
+
+The Windows installer is written to `desktop\dist\Sonora-Setup.exe`.
+
+- `npm install --ignore-scripts` installs Electron and the packaging tools into `desktop\node_modules`.
+- `npm run build:python` creates `desktop\python\dist\` with Python 3.12 and the server packages. It finds `py -3`, `python`, or `python3`, and installs `uv` with pip if needed. The installed app uses this runtime to start the local server and analyze audio and video. Without this step, the app needs a system Python that already has the server packages.
+- `npm run build:win` runs `npm run sync:web` first, copies the current website and `server/` into `desktop\`, and packs the app, server, website, and Python runtime.
+
+If `npm` is not recognized, run the same three commands with the full npm path:
+
+```bat
+cd desktop
+"C:\Program Files\nodejs\npm.cmd" install --ignore-scripts
+"C:\Program Files\nodejs\npm.cmd" run build:python
+"C:\Program Files\nodejs\npm.cmd" run build:win
+```
+
+### Linux and macOS
 
 ```bash
 cd desktop
 npm install --ignore-scripts
 npm run build:python
 npm run build:linux    # Linux
-# npm run build:win    # Windows
 # npm run build:mac    # macOS
 ```
 
 - `npm run build:python` creates `desktop/python/dist/` with the local Python runtime, including the updated OMR, ffprobe lookup, and song analysis server code.
-- This version adds clear practice guidance (key or string/fret/capo or flute key, finger and hand position, press vs hold, next-up strip, score order badges), microphone play-along grading in the Guided Coach, sixteen bundled recorded instrument samples in `static/samples/`, separate instrument parts with mute, solo, and per-part sound, Songs player loop, count-in, and slower speeds, and an adaptive practice plan from weak measures with synced progress. The desktop static bundle includes the new `guidance.js`, `mic.js`, `samples.js`, `parts.js`, and `plan.js` modules plus `static/samples/*.wav`. The service worker cache is `sonora-shell-v22`. Instrument detection, the guitar workspace, instrument-specific fingering, Practice Loop, Guided Note Coach, and Chord Trainer from 1.2.0 and 1.2.1 are also included.
+- This version includes clear practice guidance (key or string/fret/capo or flute key, finger and hand position, press vs hold, next-up strip, score order badges), microphone play-along grading in the Guided Coach, sixteen bundled recorded instrument samples in `static/samples/`, separate instrument parts with mute, solo, and per-part sound, Songs player loop, count-in, and slower speeds, and an adaptive practice plan from weak measures with synced progress. The desktop static bundle includes the new `guidance.js`, `mic.js`, `samples.js`, `parts.js`, and `plan.js` modules plus `static/samples/*.wav`. The service worker cache is `sonora-shell-v22`. Instrument detection, the guitar workspace, instrument-specific fingering, Practice Loop, Guided Note Coach, and Chord Trainer from 1.2.0 and 1.2.1 are also included.
 - The build command runs `npm run sync:web` first. It copies the current website and `server/` into `desktop/`.
 - Build the Windows installer on Windows and the macOS disk image on macOS. The Linux AppImage builds on Linux.
 - Output files go to `desktop/dist/`:
-  - Linux: `Sonora-Linux.AppImage`
   - Windows: `Sonora-Setup.exe`
+  - Linux: `Sonora-Linux.AppImage`
   - macOS: `Sonora-macOS.dmg`
 
 `desktop/dist/` and `desktop/python/dist/` are not stored in Git. Build them again after each pull.

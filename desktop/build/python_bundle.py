@@ -26,6 +26,17 @@ def run_cmd(cmd, cwd=None, env=None):
         raise RuntimeError(f"Command failed with exit code {result.returncode}")
     return result
 
+def find_uv():
+    """Return the uv executable, including the copy pip installs beside Python."""
+    found = shutil.which('uv')
+    if found:
+        return found
+    local = Path(sys.executable).parent / ('uv.exe' if platform.system() == 'Windows' else 'uv')
+    if local.is_file():
+        return str(local)
+    return None
+
+
 def create_python_bundle():
     """Create a minimal Python environment with required packages."""
     print("Creating Python bundle...")
@@ -35,18 +46,21 @@ def create_python_bundle():
         shutil.rmtree(PYTHON_DIST_DIR)
     PYTHON_DIST_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Check if uv is available
-    try:
-        run_cmd(['uv', '--version'])
-    except FileNotFoundError:
+    # Check if uv is available. pip installs uv beside the Python executable,
+    # which is not always on PATH (especially on Windows), so look there too.
+    uv = find_uv()
+    if not uv:
         print("uv not found, installing...")
         run_cmd([sys.executable, '-m', 'pip', 'install', 'uv'])
+        uv = find_uv()
+    if not uv:
+        raise RuntimeError("uv was installed but could not be found. Install it with: python -m pip install uv")
 
     # Create virtual environment using uv. Python 3.12 is used because
     # Basic Pitch 0.4.0 does not install TensorFlow on Python 3.13, and its
     # ONNX model path runs on Python 3.12 without TensorFlow.
     venv_dir = PYTHON_DIST_DIR / 'venv'
-    run_cmd(['uv', 'venv', str(venv_dir), '--python', '3.12', '--seed'])
+    run_cmd([uv, 'venv', str(venv_dir), '--python', '3.12', '--seed'])
 
     # Determine python executable
     if platform.system() == 'Windows':
