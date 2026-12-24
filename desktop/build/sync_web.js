@@ -25,11 +25,18 @@ const staticSource = path.join(ROOT_DIR, 'static');
 const staticTarget = path.join(DESKTOP_DIR, 'static');
 fs.rmSync(staticTarget, { recursive: true, force: true });
 fs.mkdirSync(staticTarget, { recursive: true });
-for (const entry of fs.readdirSync(staticSource, { withFileTypes: true })) {
-  if (!entry.isFile() || /^test-.*\.js$/.test(entry.name)) continue;
-  fs.copyFileSync(path.join(staticSource, entry.name), path.join(staticTarget, entry.name));
-  copied.push(`static/${entry.name}`);
-}
+const copyStaticDir = (sourceDir, targetDir) => {
+  fs.mkdirSync(targetDir, { recursive: true });
+  for (const entry of fs.readdirSync(sourceDir, { withFileTypes: true })) {
+    const source = path.join(sourceDir, entry.name);
+    const target = path.join(targetDir, entry.name);
+    if (entry.isDirectory()) { copyStaticDir(source, target); continue; }
+    if (!entry.isFile() || /^test-.*\.js$/.test(entry.name)) continue;
+    fs.copyFileSync(source, target);
+    copied.push(path.relative(DESKTOP_DIR, target).replace(/\\/g, '/'));
+  }
+};
+copyStaticDir(staticSource, staticTarget);
 
 const serverSource = path.join(ROOT_DIR, 'server');
 const serverTarget = path.join(DESKTOP_DIR, 'server');
