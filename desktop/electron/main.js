@@ -283,9 +283,21 @@ async function createWindow() {
     backgroundColor: '#f5f7f4',
   });
 
-  const allowedPermissions = new Set(['midi', 'midiSysex']);
-  mainWindow.webContents.session.setPermissionCheckHandler((_webContents, permission) => allowedPermissions.has(permission));
-  mainWindow.webContents.session.setPermissionRequestHandler((_webContents, permission, callback) => callback(allowedPermissions.has(permission)));
+  // Web MIDI note output needs only the "midi" permission (no SysEx).
+  // Grant it only to the bundled local app page, never to other origins.
+  const allowedPermissions = new Set(['midi']);
+  const localOriginPattern = new RegExp(`^http://(127\\.0\\.0\\.1|localhost):${pythonPort}(/|$)`);
+  const isLocalAppUrl = url => typeof url === 'string' && localOriginPattern.test(url);
+  mainWindow.webContents.session.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
+    if (!allowedPermissions.has(permission)) return false;
+    const url = requestingOrigin || (webContents && typeof webContents.getURL === 'function' ? webContents.getURL() : '');
+    return isLocalAppUrl(url);
+  });
+  mainWindow.webContents.session.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    if (!allowedPermissions.has(permission)) { callback(false); return; }
+    const url = (details && details.requestingUrl) || (webContents && typeof webContents.getURL === 'function' ? webContents.getURL() : '');
+    callback(isLocalAppUrl(url));
+  });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);

@@ -1,5 +1,90 @@
 # Changelog
 
+## Desktop 1.2.5 — Play scores on an external MIDI piano from the website and desktop app (2026-12-25)
+
+- New **External Piano** section in Studio, shown for **Piano scores only**.
+  It is hidden for Guitar, Violin, Flute, Other and Synth scores. Connect,
+  scan, choose the KAWAI KDP120 (or another MIDI output), disconnect, send a
+  test note, play on piano, pause, resume, stop, emergency All notes off,
+  progress with measure and beat, tempo, velocity, transpose, left hand /
+  right hand / both hands, part selection and staff selection. The existing
+  per-part mute and solo controls feed the "All audible parts" choice.
+- New shared `static/midi.js` module, used by the website, the Electron app
+  and mobile web. It adapts version-2 saved scores without changing them and
+  converts them to absolutely timed MIDI events: note on and note off for
+  every note, chords, silent rests, tempo maps, time signature changes,
+  velocities and dynamics, tie chains (one held note, one release),
+  tuplet durations, multiple parts and voices, and sustain pedal **only when
+  pedal data already exists** (an unmatched pedal-down is released safely).
+  Malformed notes and out-of-range transposed notes are skipped, never sent.
+- Playback uses one look-ahead scheduler interval with timestamped MIDI
+  messages, not thousands of `setTimeout` calls. Chromium does not implement
+  `MIDIOutput.clear()`, so when it is missing the scheduler sends events only
+  when they are due and never leaves far-future messages queued; browsers
+  with `clear()` (Firefox desktop) use the full look-ahead window. Pause
+  records the playhead, clears queued output where supported and releases
+  held notes; Resume continues from that
+  position and retriggers only notes still held across the pause. Stop
+  cancels queued output where supported, sends Note Off for every tracked note, lifts the
+  pedal when used, sends Reset All Controllers and All Notes Off on the used
+  channels, and clears state. Emergency All notes off also sends All Sound
+  Off. Page hide, unload, transport errors and device loss release notes.
+- New Web MIDI bridge (`static/midi.js`, factory `createWebMidiBridge`). It
+  requests `requestMIDIAccess({ sysex: false })`, lists MIDI **outputs
+  only**, validates byte arrays, forwards timestamps, and reports
+  **connected only after the output port's `open()` resolves and the port
+  state is `connected`**. It handles no Web MIDI support, permission denial,
+  no devices, an open failure, mid-song disconnect, and automatic
+  reconnection when the same output returns. Bluetooth audio devices are
+  never listed or connected: only Web MIDI output ports can appear.
+  Bluetooth MIDI (BLE MIDI service `03B80E5A-EDE8-4B33-A751-6CE34EC4C700`)
+  is selectable only when the browser and operating system expose the piano
+  as a MIDI output; browsers cannot pair raw BLE MIDI themselves.
+- New pure panel renderer `static/midi-panel.js`, keeping Sonora's card and
+  play-deck styling. It includes upload shortcuts that open the existing
+  score/PDF/MusicXML, audio (MP3, WAV, M4A and others) and video dialogs.
+- Browser and platform support (honest scope, checked December 2026): Web
+  MIDI is supported by Chrome 43+, Edge 79+, Opera 30+ and Firefox 108+ on
+  desktop, by Chrome for Android, and by Samsung Internet on Android. It is
+  **not supported by Safari on macOS, iOS or iPadOS**, or by Firefox for
+  Android; browsers on iPhone and iPad use WebKit and have no Web MIDI.
+  - **Wired USB MIDI:** works in desktop Chrome/Edge/Opera/Firefox and Chrome
+    for Android when the operating system exposes the piano as a MIDI output.
+    Android phones need a USB-C/OTG adapter and Android USB MIDI support.
+  - **Wireless Bluetooth MIDI:** works only when the OS exposes the KDP120's
+    BLE MIDI as a MIDI output (for example macOS Audio MIDI Setup or ChromeOS
+    Bluetooth MIDI pairing). Windows and Linux usually need a separate BLE
+    MIDI pairing/connector tool. Android Chrome can use BLE MIDI only after
+    Android exposes it as a MIDI device; Android has no standard BLE MIDI
+    pairing screen, so dependable wireless phone playback needs the later
+    native Android app with the Capacitor Kotlin MIDI plugin.
+  - The Electron desktop app uses Chromium Web MIDI. Its MIDI permission now
+    allows only `midi` (no `midiSysex`) and only for the bundled local app
+    page. A Windows/macOS/Linux Electron build was not run in this Linux VM.
+- Mobile web improvements: upload progress for analysis jobs via
+  `XMLHttpRequest` (including "Uploading <file> — N%"), file picker formats
+  for score, audio and video, responsive single-column External Piano
+  controls with 44 px touch targets, saved view and MIDI preferences in
+  `localStorage`, and saved scores that load and play offline from the
+  service worker cache. Service worker cache is now `sonora-shell-v24` and
+  includes `midi.js` and `midi-panel.js`. No Capacitor or Android app work
+  was started.
+- Security and reliability: no SysEx permission, no fabricated connection
+  status, escaped device names in the panel, validated MIDI bytes, bounded
+  tempo/transpose/velocity ranges, and note cleanup on stop, pause, error,
+  disconnect and page exit. Server file limits, auth, RLS and temporary
+  cleanup are unchanged.
+- Tests: 44 new Node tests in `static/test-midi.js` cover the timeline
+  engine, scheduler, pause/resume/stop/panic, sticky-note prevention, large
+  scores, tempo and meter changes, ties, parts/voices, hands/staves, pedal,
+  malformed notes, bridge discovery/open/permission/disconnect/reconnect,
+  and panel rendering. A **mock MIDI output device** is used; this is not a
+  substitute for testing a real KAWAI KDP120 on real hardware. Full suites:
+  108 JavaScript tests pass, 132 Python tests pass (3 skipped), 13 eval
+  tests pass. Browser checks used a mocked Web MIDI port in desktop
+  Chromium (including the no-`clear()` Chromium scheduling path). The real KDP120 and real Android phone checks still remain.
+- The desktop app is version 1.2.5.
+
 ## Desktop 1.2.4 — Professional practice guidance: held keys, hand moves, sequence, and instrument-accurate chords (2026-12-25)
 
 - Every note and chord in Practice section, Guided Coach, Chord Trainer, and

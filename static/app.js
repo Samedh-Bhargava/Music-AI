@@ -21,7 +21,7 @@
       const RANGES = { Piano: [21, 108], Guitar: [40, 88], Violin: [55, 103], Flute: [60, 96], Other: [0, 127] };
       const KEY_FIFTHS = { "C major": 0, "G major": 1, "D major": 2, "A major": 3, "E major": 4, "B major": 5, "F# major": 6, "C# major": 7, "F major": -1, "Bb major": -2, "Eb major": -3, "Ab major": -4, "Db major": -5, "Gb major": -6, "Cb major": -7, "A minor": 0, "E minor": 1, "B minor": 2, "F# minor": 3, "C# minor": 4, "G# minor": 5, "D# minor": 6, "A# minor": 7, "D minor": -1, "G minor": -2, "C minor": -3, "F minor": -4, "Bb minor": -5, "Eb minor": -6, "Ab minor": -7 };
       const PIANO_KEY_MAP = { z: 60, s: 61, x: 62, d: 63, c: 64, v: 65, g: 66, b: 67, h: 68, n: 69, j: 70, m: 71, q: 72, "2": 73, w: 74, "3": 75, e: 76, r: 77, "5": 78, t: 79, "6": 80, y: 81, "7": 82, u: 83, i: 84 };
-      const state = { projects: [], currentId: null, view: "studio", filter: "", undo: [], redo: [], audio: null, sources: [], sampleBuffers: new Map(), sampleLoading: new Map(), samplePromise: null, playTimer: null, stopTimer: null, playbackScheduleTimer: null, playbackFrame: null, playback: null, playing: false, playStarted: 0, playLength: 0, playbackStartBeat: 0, playbackEndBeat: 0, practiceStart: 1, practiceEnd: 0, practiceSpeed: 1, practiceHand: "both", practiceLoop: false, pendingDeleteId: null, deletedIds: [], noteNamesVisible: false, notePage: 0, selectedNoteIds: new Set(), reviewHidden: false, toastTimer: null, apiHealth: null, songProjectId: null, songInstrumentProjectId: null, songTab: "upload", songMode: "medium", songInstrument: "Piano", songAnalyzeInstrument: "Auto", songView: "tab", guitarTuning: "standard", guitarCapo: 0, songLoop: false, songCountIn: false, songSpeed: 1, songLoopStart: 1, songLoopEnd: 0, songCountInToken: null, songSearchResults: [], songTracks: null, songActiveTrack: null, songPreview: null, songAudioUrls: {}, songJob: null, songLoading: false, songShowAll: false, songHydrating: null, practiceTool: "section", practiceFocusId: null, practiceTempo: null, practiceMetronome: false, practiceCountIn: false, loopPass: 0, practiceHistory: [], coach: null, coachFeedback: null, coachSaved: false, coachMidiStatus: "", micStatus: "", micListening: false, micPending: [], coachTiming: [], coachHistoryEntry: null, midiAccess: null, chordRound: null, chordSelected: [], cloud: { config: null, session: null, user: null, ready: false, syncTimer: null, syncing: false, syncAgain: false } };
+      const state = { projects: [], currentId: null, view: "studio", filter: "", undo: [], redo: [], audio: null, sources: [], sampleBuffers: new Map(), sampleLoading: new Map(), samplePromise: null, playTimer: null, stopTimer: null, playbackScheduleTimer: null, playbackFrame: null, playback: null, playing: false, playStarted: 0, playLength: 0, playbackStartBeat: 0, playbackEndBeat: 0, practiceStart: 1, practiceEnd: 0, practiceSpeed: 1, practiceHand: "both", practiceLoop: false, pendingDeleteId: null, deletedIds: [], noteNamesVisible: false, notePage: 0, selectedNoteIds: new Set(), reviewHidden: false, toastTimer: null, apiHealth: null, songProjectId: null, songInstrumentProjectId: null, songTab: "upload", songMode: "medium", songInstrument: "Piano", songAnalyzeInstrument: "Auto", songView: "tab", guitarTuning: "standard", guitarCapo: 0, songLoop: false, songCountIn: false, songSpeed: 1, songLoopStart: 1, songLoopEnd: 0, songCountInToken: null, songSearchResults: [], songTracks: null, songActiveTrack: null, songPreview: null, songAudioUrls: {}, songJob: null, songLoading: false, songShowAll: false, songHydrating: null, practiceTool: "section", practiceFocusId: null, practiceTempo: null, practiceMetronome: false, practiceCountIn: false, loopPass: 0, practiceHistory: [], coach: null, coachFeedback: null, coachSaved: false, coachMidiStatus: "", micStatus: "", micListening: false, micPending: [], coachTiming: [], coachHistoryEntry: null, midiAccess: null, chordRound: null, chordSelected: [], externalPiano: { supported: null, status: "idle", devices: [], selectedId: "", connectedId: "", connectedName: "", message: "", playing: false, paused: false, playingProjectId: null, progress: { percent: 0, measure: 1, beat: 0, playheadSeconds: 0 }, tempo: null, velocity: 100, transpose: 0, hand: "both", partId: "all", staff: "all", canPlay: false, summary: null }, cloud: { config: null, session: null, user: null, ready: false, syncTimer: null, syncing: false, syncAgain: false } };
       const PLAYBACK_SOUNDS = ["Piano", "Guitar", "Violin", "Flute", "Synth"];
       const CHORD_PITCH_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
       const CHORD_SHAPES = [
@@ -779,6 +779,31 @@
         if (!response.ok) throw new Error(data.detail || `The Sonora server returned HTTP ${response.status}.`);
         return data;
       }
+      function uploadFormWithProgress(path, form, onProgress) {
+        return new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open("POST", `${apiBase()}${path}`);
+          xhr.responseType = "text";
+          xhr.upload.onprogress = event => {
+            if (typeof onProgress === "function" && event.lengthComputable) onProgress({ loaded: event.loaded, total: event.total || 0 });
+          };
+          xhr.onerror = () => reject(new Error("Sonora’s analysis service could not be reached. Check your connection and try again."));
+          xhr.onabort = () => reject(new Error("The upload was cancelled."));
+          xhr.onload = () => {
+            let data = {};
+            try { data = JSON.parse(xhr.responseText || "{}"); } catch (_) { data = {}; }
+            if (xhr.status >= 200 && xhr.status < 300) { resolve(data); return; }
+            reject(new Error(data.detail || `The Sonora server returned HTTP ${xhr.status}.`));
+          };
+          const send = headers => {
+            Object.entries(headers).forEach(([key, value]) => { try { xhr.setRequestHeader(key, value); } catch (_) { /* Ignore blocked headers. */ } });
+            xhr.send(form);
+          };
+          if (state.cloud.session) {
+            ensureCloudSession().then(() => send({ Authorization: `Bearer ${state.cloud.session?.access_token || ""}` }), () => send({}));
+          } else send({});
+        });
+      }
       async function checkBackend() {
         const badge = $("#ai-status");
         try {
@@ -812,7 +837,7 @@
         let label = job.message || "Working…";
         if (job.stage === "queued" && job.queuePosition) label = `Waiting in line — position ${job.queuePosition}. ${label}`;
         if (job.etaSeconds != null) label += ` About ${Math.max(1, Math.round(job.etaSeconds))} seconds to go.`;
-        label += " You can close this page; Sonora keeps working and the score will appear here.";
+        if (job.stage !== "uploading") label += " You can close this page; Sonora keeps working and the score will appear here.";
         text.textContent = label;
         if (cancel) cancel.hidden = !(job.canCancel || job.stage === "queued" || job.stage === "running");
       }
@@ -877,7 +902,11 @@
             }
             form.append("instrument", $("#analysis-instrument").value);
             if (kind !== "score") form.append("title", file.name.replace(/\.[^.]+$/, ""));
-            const created = await apiRequest("/api/jobs", { method: "POST", body: form });
+            const created = await uploadFormWithProgress("/api/jobs", form, progress => {
+              const total = progress.total > 0 ? progress.total : file.size;
+              const percent = total ? Math.min(100, Math.round(progress.loaded / total * 100)) : 0;
+              setAnalysisProgress({ stage: "uploading", percent, message: `Uploading ${file.name} — ${percent}%` });
+            });
             state.analysisJob = created;
             setAnalysisProgress(created);
             response = await pollJob(created.id);
@@ -2664,7 +2693,7 @@
         const settingBar = `<section class="card toolbar-card" aria-label="Score settings"><div class="project-title-wrap"><label class="field-label" for="project-title">Score title</label><input id="project-title" class="title-input" type="text" maxlength="100" data-project-field="title" value="${esc(project.title)}"></div><div class="settings"><label class="setting wide"><span class="field-label">Composer</span><input type="text" maxlength="100" placeholder="Optional" data-project-field="composer" value="${esc(project.composer)}"></label><label class="setting wide"><span class="field-label">Instrument</span><select data-project-field="instrument">${["Piano", "Guitar", "Violin", "Flute", "Other"].map(instrument => `<option ${project.instrument === instrument ? "selected" : ""}>${instrument}</option>`).join("")}</select></label><label class="setting"><span class="field-label">Tempo · BPM</span><input type="number" min="1" data-project-field="tempo" value="${project.tempo}"></label><label class="setting"><span class="field-label">Measures</span><input type="number" min="1" step="1" data-project-field="measureCount" value="${maxMeasure}"></label><label class="setting"><span class="field-label">Time</span><input type="text" maxlength="16" placeholder="4/4" data-project-field="meter" value="${esc(project.meter)}"></label><label class="setting wide"><span class="field-label">Key</span><select data-project-field="key">${keyOptions(project.key)}</select></label></div></section>`;
         const playLabel = state.playing && state.playback?.context !== "song" ? "■ Stop" : "▶ Play";
         return `<div class="studio-head"><div><span class="eyebrow">Score studio${isSong ? " · song project" : ""}</span><h1>${esc(project.title)}</h1><p class="subtitle">Edit every note, check the notation, and hear it back. Every measure card keeps the same size, even when it is dense.</p><div class="meta-line"><span class="pill green">${esc(project.instrument)}</span><span class="pill">${project.tempo} BPM</span><span class="pill">${esc(project.key)}</span><span class="pill">${esc(project.meter)}</span><span class="pill">${noteCount} notes · ${maxMeasure} measures</span></div></div><div class="song-now-actions">${isSong ? `<button class="button primary" type="button" data-action="open-song-workspace">Song player &amp; chords</button>` : ""}<button class="button" type="button" data-action="open-analysis">Analyze another file</button></div></div>
-          ${reviewPanel(project)}${settingBar}${instrumentDetectionHtml(project)}${renderPartsPanel(project)}
+          ${reviewPanel(project)}${settingBar}${instrumentDetectionHtml(project)}${renderPartsPanel(project)}${renderExternalPiano(project)}
           <div class="editor-grid">
             <div class="studio-main">${renderStudioGuide(project)}
             <section class="card score-card" aria-label="Score notation">
@@ -3127,7 +3156,433 @@
         render();
         showToast(`${SONG_MODES[state.songMode].label} arrangement saved as a new score.`);
       }
+      // ---- External piano: shared MIDI engine + Web MIDI bridge ----
+      const MIDI_PREFS_KEY = "sonora.midi-prefs.v1";
+      const SESSION_KEY = "sonora.session.v1";
+      let midiBridge = null;
+      let midiPlayer = null;
+      const blankMidiProgress = () => ({ percent: 0, measure: 1, beat: 0, playheadSeconds: 0 });
+
+      function loadMidiPrefs() {
+        const p = state.externalPiano;
+        try {
+          const data = JSON.parse(localStorage.getItem(MIDI_PREFS_KEY) || "null");
+          if (!data || typeof data !== "object") return;
+          p.selectedId = typeof data.selectedId === "string" ? data.selectedId.slice(0, 200) : "";
+          p.tempo = data.tempo == null || data.tempo === "" ? null : (Number(data.tempo) > 0 ? SonoraMidi.clampTempo(data.tempo, 96) : null);
+          p.velocity = SonoraMidi.clampVelocityPercent(data.velocity);
+          p.transpose = SonoraMidi.clampTranspose(data.transpose);
+          p.hand = SonoraMidi.normalizeHand(data.hand);
+          p.partId = typeof data.partId === "string" && data.partId ? data.partId.slice(0, 60) : "all";
+          p.staff = SonoraMidi.normalizeStaff(data.staff);
+        } catch (_) { /* Optional preferences. */ }
+      }
+      function saveMidiPrefs() {
+        const p = state.externalPiano;
+        try {
+          localStorage.setItem(MIDI_PREFS_KEY, JSON.stringify({ selectedId: p.selectedId, tempo: p.tempo, velocity: p.velocity, transpose: p.transpose, hand: p.hand, partId: p.partId, staff: p.staff }));
+        } catch (_) { /* Local storage can be full or blocked. */ }
+      }
+      function saveSession() {
+        try { localStorage.setItem(SESSION_KEY, JSON.stringify({ view: state.view })); } catch (_) { /* Optional session state. */ }
+      }
+      function restoreSessionView() {
+        try {
+          const data = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+          const view = data && data.view;
+          if (["studio", "library", "practice", "songs"].includes(view) && (view !== "practice" || current())) state.view = view;
+        } catch (_) { /* Optional session state. */ }
+      }
+
+      function externalPianoTimeline(project) {
+        const p = state.externalPiano;
+        const parts = SonoraParts.ensureProjectParts(project);
+        const partId = p.partId === "all" || parts.some(part => part.id === p.partId) ? p.partId : "all";
+        const notes = partId === "all"
+          ? SonoraParts.audibleNotes(project)
+          : (project.notes || []).filter(note => String(note.part || parts[0].id) === partId);
+        return SonoraMidi.buildTimeline(project, {
+          notes,
+          hand: p.hand,
+          staff: p.staff,
+          tempo: p.tempo == null ? undefined : p.tempo,
+          velocityScale: p.velocity / 100,
+          transpose: p.transpose
+        });
+      }
+      function refreshExternalPianoSummary(project) {
+        if (!project || project.instrument !== "Piano") return;
+        const p = state.externalPiano;
+        const parts = SonoraParts.ensureProjectParts(project);
+        if (p.partId !== "all" && !parts.some(part => part.id === p.partId)) p.partId = "all";
+        const timeline = externalPianoTimeline(project);
+        let lastMeasure = 0;
+        for (const note of timeline.notes) lastMeasure = Math.max(lastMeasure, note.measure || 0);
+        p.summary = {
+          noteCount: timeline.totalNotes,
+          measureCount: timeline.totalNotes ? Math.max(1, lastMeasure) : 0,
+          durationSeconds: timeline.durationSeconds,
+          channels: timeline.channelsUsed,
+          hasPedal: timeline.hasPedal,
+          skipped: timeline.skippedNotes
+        };
+        p.canPlay = timeline.totalNotes > 0;
+      }
+      function renderExternalPiano(project) {
+        if (!project || project.instrument !== "Piano") return "";
+        const p = state.externalPiano;
+        const parts = SonoraParts.ensureProjectParts(project);
+        if (p.partId !== "all" && !parts.some(part => part.id === p.partId)) p.partId = "all";
+        const counts = new Map();
+        for (const note of project.notes || []) {
+          const id = String(note.part || parts[0].id);
+          counts.set(id, (counts.get(id) || 0) + 1);
+        }
+        const panelParts = parts.map(part => Object.assign({}, part, { count: counts.get(part.id) || 0 }));
+        refreshExternalPianoSummary(project);
+        return SonoraMidiPanel.render(project, {
+          supported: p.supported !== false,
+          status: p.supported === false ? "unsupported" : p.status,
+          devices: p.devices,
+          selectedId: p.selectedId,
+          connectedName: p.connectedName,
+          playing: p.playing,
+          paused: p.paused,
+          progress: p.progress,
+          tempo: p.tempo == null ? project.tempo : p.tempo,
+          velocity: p.velocity,
+          transpose: p.transpose,
+          hand: p.hand,
+          partId: p.partId,
+          staff: p.staff,
+          parts: panelParts,
+          summary: p.summary,
+          message: p.message
+        });
+      }
+
+      function ensureExternalPianoBridge() {
+        if (midiBridge) return midiBridge;
+        midiBridge = SonoraMidi.createWebMidiBridge({ autoReconnect: true });
+        const initial = midiBridge.getState();
+        state.externalPiano.supported = initial.supported;
+        if (!initial.supported) { state.externalPiano.status = "unsupported"; state.externalPiano.message = initial.message; }
+        midiBridge.subscribe(handleMidiBridgeState);
+        midiPlayer = SonoraMidi.createMidiPlayer({
+          send: (bytes, timestamp) => midiBridge.send(bytes, timestamp),
+          clear: () => midiBridge.clear(),
+          canClear: () => midiBridge.canClear(),
+          now: () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now())
+        }, {
+          lookaheadMs: 250,
+          tickMs: 20,
+          onTick: handleMidiPlayerTick,
+          onStateChange: handleMidiPlayerState,
+          onError: handleMidiPlayerError
+        });
+        return midiBridge;
+      }
+
+      function applyMidiPlayerState(playerState) {
+        const p = state.externalPiano;
+        const running = playerState.status === "playing" || playerState.status === "paused";
+        p.playing = running;
+        p.paused = playerState.status === "paused";
+        p.progress = {
+          percent: Number.isFinite(playerState.percent) ? playerState.percent : 0,
+          measure: Number.isFinite(playerState.measure) ? playerState.measure : 1,
+          beat: Number.isFinite(playerState.localBeat) ? playerState.localBeat : 0,
+          playheadSeconds: Number.isFinite(playerState.playheadSeconds) ? playerState.playheadSeconds : 0
+        };
+        if (!running) p.playingProjectId = null;
+      }
+      function handleMidiPlayerTick(playerState) {
+        applyMidiPlayerState(playerState);
+        updateExternalPianoTransportDom();
+      }
+      function handleMidiPlayerState(playerState) {
+        applyMidiPlayerState(playerState);
+        if (playerState.status === "finished") state.externalPiano.message = "Playback finished.";
+        updateExternalPianoStatusDom();
+        updateExternalPianoTransportDom();
+      }
+      function handleMidiPlayerError() {
+        const p = state.externalPiano;
+        p.playing = false;
+        p.paused = false;
+        p.playingProjectId = null;
+        p.progress = blankMidiProgress();
+        p.message = "Connection to the piano was lost mid-song. Playback stopped.";
+        syncExternalPianoDom();
+      }
+
+      function updateExternalPianoStatusDom() {
+        const root = $("#external-piano");
+        if (!root) return;
+        const p = state.externalPiano;
+        const connected = p.status === "connected" && p.supported !== false;
+        root.dataset.midiStatus = p.status;
+        const pill = $("#midi-status-pill");
+        if (pill) {
+          pill.textContent = connected && p.connectedName ? `Connected · ${p.connectedName}` : SonoraMidiPanel.statusLabel(p.status);
+          pill.classList.toggle("green", connected);
+        }
+        const text = $("#midi-status-text");
+        if (text) text.textContent = p.message || (connected ? `Connected to ${p.connectedName || "MIDI output"}. Ready to play.` : (SonoraMidiPanel.DEFAULT_MESSAGES[p.status] || SonoraMidiPanel.DEFAULT_MESSAGES.idle));
+      }
+      function updateExternalPianoTransportDom() {
+        const root = $("#external-piano");
+        if (!root) return;
+        const p = state.externalPiano;
+        const supported = p.supported !== false;
+        const connected = p.status === "connected" && supported;
+        const requesting = p.status === "requesting" || p.status === "connecting";
+        const setDisabled = (action, disabled) => {
+          const button = root.querySelector(`[data-action="${action}"]`);
+          if (button) button.disabled = Boolean(disabled);
+        };
+        setDisabled("midi-connect", !supported || requesting);
+        setDisabled("midi-scan", !supported || requesting);
+        setDisabled("midi-disconnect", !connected);
+        setDisabled("midi-test-note", !connected);
+        setDisabled("midi-play", !connected || !p.canPlay || p.playing);
+        setDisabled("midi-pause", !(connected && p.playing && !p.paused));
+        setDisabled("midi-resume", !(connected && p.playing && p.paused));
+        setDisabled("midi-stop", !p.playing);
+        setDisabled("midi-panic", !connected);
+        const connectButton = root.querySelector("#midi-connect-button");
+        if (connectButton) connectButton.textContent = connected ? "Reconnect" : "Connect piano";
+        for (const button of root.querySelectorAll(".midi-hand-button")) {
+          const active = button.dataset.hand === p.hand;
+          button.classList.toggle("active", active);
+          button.setAttribute("aria-pressed", String(active));
+        }
+        const percent = Math.max(0, Math.min(100, Number(p.progress?.percent) || 0));
+        const bar = $("#midi-progress");
+        if (bar) bar.style.width = `${percent}%`;
+        const wrap = root.querySelector('.playback-progress[role="progressbar"]');
+        if (wrap) wrap.setAttribute("aria-valuenow", String(Math.round(percent)));
+        const position = $("#midi-position");
+        if (position) position.textContent = `${SonoraMidiPanel.formatPosition(p.progress)} · ${SonoraMidiPanel.formatTime(p.progress?.playheadSeconds)} / ${SonoraMidiPanel.formatTime(p.summary?.durationSeconds || 0)}`;
+        const summary = $("#midi-summary");
+        if (summary) summary.textContent = SonoraMidiPanel.summaryText(p.summary);
+      }
+      function syncExternalPianoDom() {
+        const root = $("#external-piano");
+        if (!root) return;
+        const p = state.externalPiano;
+        const supported = p.supported !== false;
+        const requesting = p.status === "requesting" || p.status === "connecting";
+        const deviceSelect = $("#midi-device");
+        if (deviceSelect) {
+          const devices = Array.isArray(p.devices) ? p.devices : [];
+          const signature = JSON.stringify(devices.map(device => [device.id, device.name, device.manufacturer, device.kind, device.kindLabel]));
+          if (deviceSelect.dataset.signature !== signature) {
+            deviceSelect.dataset.signature = signature;
+            deviceSelect.textContent = "";
+            if (!devices.length) {
+              const option = document.createElement("option");
+              option.value = "";
+              option.textContent = supported ? "No MIDI outputs found — press Scan devices" : "Web MIDI is unavailable in this browser";
+              deviceSelect.appendChild(option);
+            } else {
+              for (const device of devices) {
+                const option = document.createElement("option");
+                option.value = String(device.id);
+                option.textContent = `${device.name || "MIDI output"}${device.manufacturer ? ` · ${device.manufacturer}` : ""} [${device.kindLabel || SonoraMidiPanel.kindLabel(device.kind)}]`;
+                deviceSelect.appendChild(option);
+              }
+            }
+          }
+          const match = Array.from(deviceSelect.options).find(option => option.value === (p.selectedId || ""));
+          deviceSelect.value = match ? p.selectedId : (devices.length ? deviceSelect.options[0].value : "");
+          deviceSelect.disabled = !supported || requesting;
+        }
+        const tempoInput = $("#midi-tempo");
+        const project = current();
+        if (tempoInput && project && !requesting) tempoInput.value = String(Math.round(p.tempo == null ? project.tempo : p.tempo));
+        const velocityInput = $("#midi-velocity");
+        if (velocityInput) {
+          velocityInput.value = String(p.velocity);
+          const output = $("#midi-velocity-value");
+          if (output) output.textContent = `${p.velocity}%`;
+        }
+        const transposeInput = $("#midi-transpose");
+        if (transposeInput) transposeInput.value = String(p.transpose);
+        const partInput = $("#midi-part");
+        if (partInput) {
+          const selected = Array.from(partInput.options).some(option => option.value === p.partId) ? p.partId : "all";
+          partInput.value = selected;
+        }
+        const staffInput = $("#midi-staff");
+        if (staffInput) staffInput.value = p.staff || "all";
+        updateExternalPianoStatusDom();
+        updateExternalPianoTransportDom();
+      }
+      function handleMidiBridgeState(bridgeState) {
+        const p = state.externalPiano;
+        const wasRunning = p.playing || p.paused;
+        p.supported = bridgeState.supported;
+        p.status = bridgeState.supported ? bridgeState.status : "unsupported";
+        p.devices = Array.isArray(bridgeState.devices) ? bridgeState.devices.map(device => Object.assign({}, device)) : [];
+        p.connectedId = bridgeState.connectedId || "";
+        p.connectedName = bridgeState.connectedName || "";
+        if (p.connectedId) p.selectedId = p.connectedId;
+        else if (!p.devices.length) p.selectedId = "";
+        else if (!p.devices.some(device => device.id === p.selectedId)) p.selectedId = bridgeState.selectedId || p.devices[0].id;
+        p.message = bridgeState.message || p.message;
+        if (wasRunning && p.status !== "connected") {
+          if (midiPlayer) { try { midiPlayer.stop(); } catch (_) { /* Best effort. */ } }
+          p.playing = false;
+          p.paused = false;
+          p.playingProjectId = null;
+          p.progress = blankMidiProgress();
+          p.message = p.status === "disconnected"
+            ? "Piano disconnected mid-song. Playback stopped and held notes were released. Reconnect when the piano is available again."
+            : (bridgeState.message || "MIDI connection error. Playback stopped.");
+        }
+        saveMidiPrefs();
+        syncExternalPianoDom();
+      }
+
+      function stopExternalPianoPlayback(message = "Playback stopped. All notes released.") {
+        const p = state.externalPiano;
+        let stopped = false;
+        if (midiPlayer) { try { stopped = midiPlayer.stop(); } catch (_) { /* Best effort. */ } }
+        p.playing = false;
+        p.paused = false;
+        p.playingProjectId = null;
+        p.progress = blankMidiProgress();
+        if (stopped && message) p.message = message;
+        syncExternalPianoDom();
+        return stopped;
+      }
+      function startExternalPianoPlayback() {
+        const project = current();
+        if (!project || project.instrument !== "Piano") return;
+        const p = state.externalPiano;
+        ensureExternalPianoBridge();
+        if (!midiBridge || midiBridge.getState().status !== "connected") {
+          p.message = "Connect the piano before pressing Play on piano.";
+          syncExternalPianoDom();
+          return;
+        }
+        const timeline = externalPianoTimeline(project);
+        if (!timeline.totalNotes) {
+          p.message = "No playable notes for this selection.";
+          syncExternalPianoDom();
+          return;
+        }
+        if (state.playing) stopPlayback(false);
+        midiPlayer.load(timeline);
+        p.playingProjectId = project.id;
+        if (midiPlayer.play()) {
+          p.message = `Sending ${timeline.totalNotes} notes to ${p.connectedName || "the piano"}…`;
+          syncExternalPianoDom();
+        } else {
+          p.message = "Could not start piano playback.";
+          syncExternalPianoDom();
+        }
+      }
+      function setExternalPianoHand(value) {
+        const p = state.externalPiano;
+        const hand = SonoraMidi.normalizeHand(value);
+        if (p.hand === hand) return;
+        if (p.playing || p.paused) stopExternalPianoPlayback("Playback stopped because the hand selection changed.");
+        p.hand = hand;
+        saveMidiPrefs();
+        const project = current();
+        if (project && project.instrument === "Piano") refreshExternalPianoSummary(project);
+        render();
+      }
+      function handleExternalPianoSettingChange(input) {
+        const p = state.externalPiano;
+        if (p.playing || p.paused) stopExternalPianoPlayback("Playback stopped because the piano settings changed.");
+        if (input.id === "midi-tempo") {
+          const value = Number(input.value);
+          p.tempo = Number.isFinite(value) && value > 0 ? SonoraMidi.clampTempo(value, 96) : null;
+        } else if (input.id === "midi-velocity") {
+          p.velocity = SonoraMidi.clampVelocityPercent(input.value);
+        } else if (input.id === "midi-transpose") {
+          p.transpose = SonoraMidi.clampTranspose(input.value);
+        } else if (input.id === "midi-part") {
+          const project = current();
+          const parts = project ? SonoraParts.ensureProjectParts(project) : [];
+          const value = input.value || "all";
+          p.partId = value === "all" || parts.some(part => part.id === value) ? value : "all";
+        } else if (input.id === "midi-staff") {
+          p.staff = SonoraMidi.normalizeStaff(input.value);
+        }
+        saveMidiPrefs();
+        const project = current();
+        if (project && project.instrument === "Piano") refreshExternalPianoSummary(project);
+        render();
+      }
+      function handleMidiAction(name, action) {
+        const project = current();
+        if (!project || project.instrument !== "Piano") return;
+        ensureExternalPianoBridge();
+        const fail = error => {
+          state.externalPiano.message = error && error.message ? error.message : "MIDI request failed.";
+          syncExternalPianoDom();
+        };
+        if (name === "midi-hand") { setExternalPianoHand(action.dataset.hand); return; }
+        if (name === "midi-scan") { Promise.resolve(midiBridge.scan()).catch(fail); return; }
+        if (name === "midi-connect") {
+          const select = $("#midi-device");
+          const deviceId = state.externalPiano.selectedId || (select && select.value) || "";
+          state.externalPiano.selectedId = deviceId;
+          Promise.resolve(midiBridge.connect(deviceId)).catch(fail);
+          return;
+        }
+        if (name === "midi-disconnect") {
+          if (state.externalPiano.playing || state.externalPiano.paused) stopExternalPianoPlayback("Playback stopped before disconnecting.");
+          midiBridge.disconnect();
+          saveMidiPrefs();
+          return;
+        }
+        if (name === "midi-test-note") {
+          try {
+            midiBridge.testNote(60, 80, 350);
+            state.externalPiano.message = `Test note sent to ${state.externalPiano.connectedName || "the piano"} (C4, 350 ms).`;
+            syncExternalPianoDom();
+          } catch (error) { fail(error); }
+          return;
+        }
+        if (name === "midi-play") { startExternalPianoPlayback(); return; }
+        if (name === "midi-pause") {
+          if (midiPlayer && midiPlayer.pause()) {
+            state.externalPiano.message = "Playback paused. Held notes were released.";
+            syncExternalPianoDom();
+          }
+          return;
+        }
+        if (name === "midi-resume") {
+          if (midiPlayer) {
+            const resumed = midiPlayer.resume();
+            if (resumed && midiPlayer.getState().status !== "finished") state.externalPiano.message = `Resuming on ${state.externalPiano.connectedName || "the piano"}…`;
+            syncExternalPianoDom();
+          }
+          return;
+        }
+        if (name === "midi-stop") { stopExternalPianoPlayback("Playback stopped. All notes released."); return; }
+        if (name === "midi-panic") {
+          if (midiPlayer) { midiPlayer.panic(); state.externalPiano.message = "All notes off sent to the piano."; }
+          state.externalPiano.playing = false;
+          state.externalPiano.paused = false;
+          state.externalPiano.playingProjectId = null;
+          state.externalPiano.progress = blankMidiProgress();
+          syncExternalPianoDom();
+        }
+      }
+
       function render() {
+        const activeForMidi = current();
+        const midiState = state.externalPiano;
+        if (midiPlayer && (midiState.playing || midiState.paused)) {
+          const scoreChanged = !activeForMidi || activeForMidi.instrument !== "Piano" || (midiState.playingProjectId && activeForMidi.id !== midiState.playingProjectId);
+          stopExternalPianoPlayback(scoreChanged ? "Playback stopped because the score changed." : "Playback stopped because the score or piano settings changed.");
+        }
         const titles = { studio: "Studio", library: "My scores", practice: "Practice", songs: "Songs", discover: "Songs" };
         $("#breadcrumb").textContent = titles[state.view] || "Studio";
         $$(".nav-item").forEach(button => {
@@ -3147,12 +3602,14 @@
       function setView(view) {
         if (!["studio", "library", "practice", "songs", "discover"].includes(view)) return;
         if (state.playing && view !== state.view) stopPlayback(false);
+        if (state.externalPiano.playing || state.externalPiano.paused) stopExternalPianoPlayback("Playback stopped.");
         if (view !== "practice" && state.micListening) stopMicCoach(false);
         if (state.songCountInToken && view !== state.songs && view !== "discover") cancelSongCountIn($("#song-audio"));
         const audio = $("#song-audio");
         if (audio && !audio.paused) audio.pause();
         state.view = view;
         state.selectedNoteIds = new Set();
+        saveSession();
         render();
       }
       function addNote(chord = false) {
@@ -4422,6 +4879,7 @@
         if (!action) return;
         const name = action.dataset.action;
         try {
+          if (name.startsWith("midi-")) { handleMidiAction(name, action); return; }
           if (name === "new-project") { $("#project-error").textContent = ""; openDialog("project-dialog"); $("#new-title").focus(); }
           else if (name === "open-cloud") { populateCloudFields(); openDialog("cloud-dialog"); }
           else if (name === "cloud-sign-in") cloudSignIn(false);
@@ -4499,7 +4957,7 @@
           else if (name === "redo") applyHistory(state.redo, state.undo);
           else if (name === "transpose-up") transpose(1);
           else if (name === "transpose-down") transpose(-1);
-          else if (name === "play") playPlayback();
+          else if (name === "play") { stopExternalPianoPlayback("Playback stopped because keyboard playback started."); playPlayback(); }
           else if (name === "stop") stopPlayback();
           else if (name === "youtube-download") downloadYouTube(action.dataset.url);
           else if (name === "youtube-analyze") analyzeYouTube(action.dataset.url);
@@ -4567,6 +5025,8 @@
       });
       document.addEventListener("change", event => {
         const input = event.target;
+        if (input.id === "midi-device") { state.externalPiano.selectedId = input.value || ""; saveMidiPrefs(); return; }
+        if (["midi-tempo", "midi-velocity", "midi-transpose", "midi-part", "midi-staff"].includes(input.id)) { handleExternalPianoSettingChange(input); return; }
         if (input.id === "song-instrument") { state.songAnalyzeInstrument = input.value === "Auto" ? "Auto" : (PLAYBACK_SOUNDS.includes(input.value) ? input.value : "Auto"); return; }
         if (input.dataset.detectedProject) {
           const project = state.projects.find(item => item.id === input.dataset.detectedProject);
@@ -4709,6 +5169,11 @@
       });
       document.addEventListener("input", event => {
         const input = event.target;
+        if (input.id === "midi-velocity") {
+          const output = $("#midi-velocity-value");
+          if (output) output.textContent = `${SonoraMidi.clampVelocityPercent(input.value)}%`;
+          return;
+        }
         if (input.id === "song-volume") { const audio = $("#song-audio"); if (audio) audio.volume = Math.max(0, Math.min(1, Number(input.value) || .9)); return; }
         if (input.id === "song-seek") { const audio = $("#song-audio"); if (audio && Number.isFinite(Number(input.value))) { audio.currentTime = Number(input.value); } return; }
         if (input.id === "play-volume") {
@@ -4764,7 +5229,13 @@
           lookupYouTube();
         }
       });
-      window.addEventListener("beforeunload", () => { if (state.playing) stopPlayback(false); });
+      window.addEventListener("beforeunload", () => {
+        if (state.playing) stopPlayback(false);
+        if (midiPlayer) { try { midiPlayer.panic(); } catch (_) { /* Page is closing. */ } }
+      });
+      window.addEventListener("pagehide", () => {
+        if (midiPlayer) { try { midiPlayer.panic(); } catch (_) { /* Page is closing. */ } }
+      });
       document.addEventListener("keydown", event => {
         if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
         const target = event.target;
@@ -4778,6 +5249,9 @@
       });
       loadState();
       loadPracticeHistory();
+      loadMidiPrefs();
+      restoreSessionView();
+      ensureExternalPianoBridge();
       render();
       checkBackend();
       restoreCloudAccount();

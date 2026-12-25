@@ -49,11 +49,12 @@ Run the backend tests with `python -m unittest discover -s server -p "test_*.py"
 - Delete scores from **My scores**; the starter example is added only when a browser has no saved library yet, so deleting the last score stays deleted.
 - Practice a selected measure range with left-hand/right-hand filtering, slower playback, repeat, and individual note previews.
 - Toggle the score preview between standard note symbols and written pitch names. The preference is saved in this browser.
-- Choose synthesized piano, guitar, violin, flute, or synth-style playback for each score. These are Web Audio tones, not sampled instrument recordings.
+- Choose sampled piano, guitar, violin or flute playback, or synth-style Web Audio tones, for each score. Bundled instrument samples are in `static/samples/`, with synth filling any gap.
+- **Play on an external piano (Piano scores only):** in Studio, the External Piano card sends the score to a KAWAI KDP120 or another MIDI piano through the Web MIDI API. It supports USB MIDI and Bluetooth MIDI only when the operating system and browser expose the piano as a MIDI output. Chrome 43+, Edge 79+, Opera 30+ and Firefox 108+ on desktop, Chrome for Android and Samsung Internet expose Web MIDI; Safari (macOS, iOS, iPadOS) and Firefox for Android do not. Bluetooth MIDI (BLE MIDI service `03B80E5A-EDE8-4B33-A751-6CE34EC4C700`) needs OS-level pairing, and a reliable wireless Android phone workflow still needs the later native Android app. See `CHANGELOG.md` for details.
 - Playback follows notes across the entire score, including measures with no notes at the end.
 - Enter notes or import/export MusicXML and Sonora JSON.
 - Import score photographs or PDFs. The server calls the Audiveris OMR command-line application and imports its MusicXML output. Smaller images are enlarged to a 4500 px long edge with mild sharpening, exact repeated OMR noteheads are removed, and duplicate or rhythm warnings are shown as review flags.
-- MusicXML import preserves all instrument parts and exported measures, including empty trailing measures. The editor currently combines parts into one editable note list, so part identity and separate instrument playback are not retained.
+- MusicXML import preserves all instrument parts and exported measures, including empty trailing measures. Parts keep their own instrument, sound, mute and solo controls, and note rows keep part and staff identifiers.
 - Transcribe WAV, MP3, M4A, FLAC, OGG, and AIFF audio files with Spotify Basic Pitch using stricter onset/frame and note-length settings. Uploads are limited by default (100 MB, 15 minutes of audio/video, 20 PDF pages — all configurable; see Configuration).
 - The Studio has no application-defined note or measure cap. The **Measures** field supports free-handed completion of incomplete recognition results or scores with skipped/resting passages.
 - MusicXML part, voice, staff, tie, tuplet, ornament, key, meter, and tempo-map metadata are retained in the version-2 score data and MusicXML export. The editor displays these in one editable note list.
@@ -133,7 +134,7 @@ All settings are environment variables with conservative defaults (see `server/c
 - Audiveris handles printed notation only; raster scans receive contrast normalization, upscaling up to a 4500 px long edge, and mild sharpening, but are not deskewed or dewarped. Dense chords, ties, and rhythm can still be misread; duplicate noteheads are removed only when they match exactly in part, staff, voice, measure, beat, and pitch. Review flagged results before export.
 - Treat every transcription as a draft to review and correct; automated accuracy measurements are available in the evaluation harness, but the synthetic baseline does not represent all real-world recordings.
 - The Studio renders every measure into the DOM, so very large scores may be slow.
-- Playback uses synthesized Web Audio tones, not sampled instruments.
+- Web Audio playback uses bundled instrument samples with synth fallback. External Piano playback sends MIDI messages and does not use Web Audio.
 
 ## Model versions and licenses
 

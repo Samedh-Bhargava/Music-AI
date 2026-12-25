@@ -1,4 +1,4 @@
-const CACHE_NAME = "sonora-shell-v23";
+const CACHE_NAME = "sonora-shell-v24";
 const APP_SHELL = [
   "/",
   "/studio",
@@ -29,6 +29,8 @@ const APP_SHELL = [
   "/static/plan.js",
   "/static/guidance.js",
   "/static/mic.js",
+  "/static/midi.js",
+  "/static/midi-panel.js",
   "/static/site.js",
   "/static/icon.svg"
 ];

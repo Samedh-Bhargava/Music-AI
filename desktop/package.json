@@ -1,6 +1,6 @@
 {
   "name": "sonora-desktop",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "description": "Sonora - Music score studio desktop app",
   "main": "electron/main.js",
   "scripts": {
