@@ -4298,7 +4298,7 @@
           const key = `${lead.measure}:${(Number(lead.beat) || 0).toFixed(4)}:${lead.grace ? "g" : "n"}`;
           if (state.studioPlayKey !== key) {
             state.studioPlayKey = key;
-            state.selectedNoteIds = new Set(sounding.map(note => note.id));
+            state.selectedNoteIds = new Set(sounding.filter(note => note.measure === lead.measure && Math.abs((Number(note.beat) || 0) - (Number(lead.beat) || 0)) < 1e-4 && Boolean(note.grace) === Boolean(lead.grace)).map(note => note.id));
             render();
             return;
           }
