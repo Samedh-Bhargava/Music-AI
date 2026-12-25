@@ -266,19 +266,51 @@
   }
 
   function groupCoachSteps(notes, hand = "both") {
-    const groups = new Map();
-    for (const note of Array.isArray(notes) ? notes : []) {
-      if (!note || (hand !== "both" && note.hand !== hand)) continue;
-      const midi = midiFromPitch(note.pitch);
-      if (midi == null) continue;
+    const tieTypes = note => {
+      const set = new Set((Array.isArray(note?.ties) ? note.ties : []).filter(value => value === "start" || value === "stop" || value === "continue"));
+      if (note?.tie === true) set.add("start");
+      if (set.delete("continue")) { set.add("start"); set.add("stop"); }
+      return set;
+    };
+    const list = (Array.isArray(notes) ? notes : [])
+      .map((note, index) => ({ note, index, midi: note ? midiFromPitch(note.pitch) : null }))
+      .filter(item => item.note && item.midi != null && (hand === "both" || item.note.hand === hand))
+      .sort((a, b) => (Math.max(1, Math.round(Number(a.note.measure) || 1)) - Math.max(1, Math.round(Number(b.note.measure) || 1)))
+        || (Math.max(0, Number(a.note.beat) || 0) - Math.max(0, Number(b.note.beat) || 0))
+        || ((a.note.grace ? 0 : 1) - (b.note.grace ? 0 : 1))
+        || a.index - b.index);
+    const groups = [];
+    const groupsByKey = new Map();
+    const openTies = new Map();
+    const graceCounts = new Map();
+    for (const item of list) {
+      const { note, midi } = item;
       const measure = Math.max(1, Math.round(Number(note.measure) || 1));
       const beat = Math.max(0, Number(note.beat) || 0);
-      const key = `${measure}:${beat.toFixed(4)}`;
-      if (!groups.has(key)) groups.set(key, { key, measure, beat, entries: [] });
-      groups.get(key).entries.push({ midi, note });
+      const ties = tieTypes(note);
+      const tieKey = `${note.hand === "L" ? "L" : "R"}|${note.voice || "1"}|${midi}`;
+      if (ties.has("stop") && openTies.has(tieKey)) {
+        const group = openTies.get(tieKey);
+        group.entries.push({ midi, note });
+        if (!ties.has("start")) openTies.delete(tieKey);
+        continue;
+      }
+      const beatKey = `${measure}:${beat.toFixed(4)}`;
+      const graceKey = note.grace ? `g${graceCounts.get(beatKey) || 0}` : "n";
+      if (note.grace) graceCounts.set(beatKey, (graceCounts.get(beatKey) || 0) + 1);
+      const key = `${beatKey}:${graceKey}`;
+      let group = groupsByKey.get(key);
+      if (!group) {
+        group = { key, measure, beat, entries: [] };
+        groupsByKey.set(key, group);
+        groups.push(group);
+      }
+      group.entries.push({ midi, note });
+      if (ties.has("start")) openTies.set(tieKey, group);
+      if (note.grace) group.grace = true;
     }
-    return [...groups.values()]
-      .sort((a, b) => a.measure - b.measure || a.beat - b.beat)
+    return groups
+      .sort((a, b) => a.measure - b.measure || a.beat - b.beat || ((a.grace ? 0 : 1) - (b.grace ? 0 : 1)))
       .map(group => {
         const unique = new Map();
         for (const entry of group.entries) {
@@ -287,14 +319,15 @@
         const entries = [...unique.values()].sort((a, b) => a.midi - b.midi);
         const midis = entries.map(entry => entry.midi);
         return {
-          id: `${group.measure}-${group.beat.toFixed(4)}`,
+          id: `${group.measure}-${group.beat.toFixed(4)}${group.grace ? "-g" : ""}`,
           measure: group.measure,
           beat: group.beat,
+          grace: Boolean(group.grace),
           midis,
           pitches: midis.map(pitchFromMidi),
           hand: hand === "both" ? (entries[0].note.hand || "R") : hand,
           finger: entries.map(entry => entry.note.finger).find(value => value !== "" && value != null) ?? "",
-          notes: entries.map(entry => entry.note)
+          notes: group.entries.map(entry => entry.note)
         };
       });
   }

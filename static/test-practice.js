@@ -127,6 +127,29 @@ test("coach groups chord tones at the same beat and filters hands", () => {
   assert.deepEqual(right[0].midis, [60, 64]);
 });
 
+test("coach steps merge tied continuations and keep grace notes as separate lead-in steps", () => {
+  const tied = [
+    note("A4", 1, 0, "R", { id: "t1", duration: 2, ties: ["start"] }),
+    note("A4", 1, 2, "R", { id: "t2", duration: 2, ties: ["stop"] }),
+    note("B4", 2, 0, "R", { id: "n1", duration: 1 })
+  ];
+  const steps = groupCoachSteps(tied, "both");
+  assert.equal(steps.length, 2);
+  assert.deepEqual(steps[0].notes.map(item => item.id), ["t1", "t2"]);
+  assert.deepEqual(steps[0].midis, [69]);
+  assert.equal(steps[1].measure, 2);
+  const withGrace = [
+    note("B4", 1, 0, "R", { id: "g1", duration: 0.25, grace: true }),
+    note("C5", 1, 0, "R", { id: "m1", duration: 1 }),
+    note("E5", 1, 0, "R", { id: "m2", duration: 1 })
+  ];
+  const graceSteps = groupCoachSteps(withGrace, "both");
+  assert.equal(graceSteps.length, 2);
+  assert.equal(graceSteps[0].grace, true);
+  assert.deepEqual(graceSteps[0].notes.map(item => item.id), ["g1"]);
+  assert.deepEqual(graceSteps[1].midis, [72, 76]);
+});
+
 test("coach waits for each pitch, counts wrong presses, and grades clean runs", () => {
   const notes = [note("C4", 1, 0), note("E4", 1, 0), note("D4", 1, 1)];
   const session = createCoachSession(notes, "both", { now: 1 });

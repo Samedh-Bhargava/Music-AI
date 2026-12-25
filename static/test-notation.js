@@ -110,6 +110,20 @@ test("dense measures keep the same fixed width as open measures", () => {
   assert.ok(xs.at(-1) <= 352, "dense notes must stay inside the fixed measure canvas");
 });
 
+test("order badges and the current-note highlight render on the score without changing the fixed box", () => {
+  const first = note("C4", { id: "n1" });
+  const second = note("D4", { id: "n2", beat: 1 });
+  const svg = renderMeasure(project, 1, [first, second], [], false, {
+    orderNumbers: { n1: 1, n2: 2 },
+    currentIds: new Set(["n1"])
+  });
+  assert.match(svg, /viewBox="0 0 360 200"/);
+  assert.match(svg, /class="order-mark"/);
+  assert.match(svg, /data-note-order="1"/);
+  assert.match(svg, /data-note-id="n1"[^>]*class="score-note[^"]*is-current-note|class="score-note[^"]*is-current-note[^"]*"[^>]*data-note-id="n1"/);
+  assert.match(svg, /data-note-order="2"/);
+});
+
 test("notation uses readable music-font clefs and contains no mojibake", () => {
   const svg = renderMeasure(project, 1, [note("Bb3")]);
   assert.match(svg, /Treble clef/);

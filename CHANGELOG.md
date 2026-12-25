@@ -1,5 +1,40 @@
 # Changelog
 
+## Desktop 1.2.4 — Professional practice guidance: held keys, hand moves, sequence, and instrument-accurate chords (2026-12-25)
+
+- Every note and chord in Practice section, Guided Coach, Chord Trainer, and
+  the Studio Note guide now shows the exact key with octave and written
+  spelling (C♯5, "C sharp 5"; never D♭5 for C♯5), the hand and finger by name
+  and number, and the hand position. Piano passages add the hand move with
+  the interval, for example "Move the right hand up one octave before this
+  note: thumb from C4 (middle C) to C5."
+- Press and hold are different by word, colour, badge, and diagram: pressed
+  keys flash green, held keys stay lit gold. Notes still sounding from an
+  earlier step (for example a left-hand C3 under the right-hand D4, or a
+  tied note) stay listed as "Keep held from earlier" with the remaining
+  beats and seconds, and stay lit on the keyboard and diagram.
+- Diagrams fit two octaves around the target keys and centre them on narrow
+  screens. Guitar shows string, fret, capo, open string, and the real chord
+  shape; violin shows string, finger, position, and bow direction when
+  marked; flute shows the keys to cover, hand labels, and octave register.
+  Piano key and finger information never appears on those instruments.
+- Sequence: the passage score numbers notes in playing order (tied
+  continuations share the start number), highlights the current note, and
+  the Next up grid shows the current and coming steps with pitch, finger,
+  chord name, length in beats and seconds, and hand moves. Playback moves
+  the current step, Next up list, score highlight, keyboard or fretboard,
+  and the Studio Note guide at each new note onset.
+- Timing is given in beats and seconds at the current tempo on every card
+  and next-up item, including the total length across ties. Flute chords
+  are ordered arpeggios ("Flute plays one note at a time..."); violin chords
+  that share a string are arpeggiated; guitar chord-trainer chords use
+  playable shapes; mixed-length chords list each release instead of one
+  contradictory hold.
+- Wording handles ties ("Press once, then keep the key down through the
+  tie"), grace notes, staccato, tenuto, rests, ledger lines, and accidentals.
+  Chord trainer guidance is left-aligned like the other screens.
+- The desktop app is version 1.2.4.
+
 ## Desktop 1.2.3 — Windows build and video analysis fixes (2026-12-24)
 
 - Video analysis now resolves `ffprobe` and `ffmpeg` through

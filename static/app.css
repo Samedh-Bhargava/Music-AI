@@ -661,7 +661,7 @@ label.file-label { display: inline-flex; min-height: 40px; align-items: center; 
 @media print {
   @page { size: portrait; margin: 12mm; }
   body { background: white; }
-  .sidebar, .topbar, .page-head, .toolbar-card, .side-stack, .practice-bar, .playback-progress, .notes-actions, .toast, dialog, .review-hero, .review-reopen, .song-tools, .song-mode-card, .chord-timeline { display: none !important; }
+  .sidebar, .topbar, .page-head, .toolbar-card, .side-stack, .practice-bar, .playback-progress, .notes-actions, .toast, dialog, .review-hero, .review-reopen, .song-tools, .song-mode-card, .chord-timeline, .studio-guide { display: none !important; }
   .app { display: block; }
   .content { width: 100%; padding: 0; }
   .editor-grid { display: block; margin: 0; }
@@ -760,8 +760,9 @@ label.file-label { display: inline-flex; min-height: 40px; align-items: center; 
 }
 
 /* Clear practice guidance: press versus hold, exact target, hand position, next up */
-.practice-focus { display: grid; gap: 10px; margin: 12px 0; }
-.guide-card { padding: 14px 16px; border: 1px solid #d9e4dc; border-left: 5px solid #2f7f55; border-radius: 14px; background: #f7fbf8; }
+.practice-focus { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 12px 0; min-width: 0; }
+.guide-card { min-width: 0; padding: 14px 16px; border: 1px solid #d9e4dc; border-left: 5px solid #2f7f55; border-radius: 14px; background: #f7fbf8; text-align: left; }
+.next-up { text-align: left; }
 .guide-card.hold { border-left-color: #b9751a; background: #fff9ec; border-color: #efd9b5; }
 .guide-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
 .guide-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font: 800 10.5px/1.2 var(--display, Georgia, serif); letter-spacing: .08em; color: #fff; background: #2f7f55; }
@@ -783,8 +784,8 @@ label.file-label { display: inline-flex; min-height: 40px; align-items: center; 
 .guide-lines dd { margin: 0; font-size: 12.5px; line-height: 1.45; color: #2a352f; }
 .next-up { padding: 12px 14px; border: 1px solid #e5e0d3; border-radius: 13px; background: #fffdf8; }
 .next-up-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; font-size: 11px; color: var(--muted, #6f6a60); }
-.next-up-strip { list-style: none; margin: 0; padding: 0 0 4px; display: flex; gap: 8px; overflow-x: auto; }
-.next-up-item { flex: 0 0 auto; min-width: 104px; display: grid; gap: 3px; padding: 8px 10px; border: 1px solid #e5e0d3; border-radius: 10px; background: #fffdf8; opacity: var(--fade, 1); }
+.next-up-strip { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.next-up-item { min-width: 0; display: grid; gap: 3px; align-content: start; padding: 8px 10px; border: 1px solid #e5e0d3; border-radius: 10px; background: #fffdf8; opacity: var(--fade, 1); }
 .next-up-item.is-current { border: 2px solid #2f7f55; background: #eef7f1; box-shadow: 0 2px 8px rgba(20, 107, 82, .12); }
 .next-up-item.is-current.hold { border-color: #b9751a; background: #fff6e6; }
 .next-up-number { font: 800 9.5px/1.2 var(--display, Georgia, serif); letter-spacing: .08em; text-transform: uppercase; color: #2f7f55; }
@@ -798,6 +799,76 @@ label.file-label { display: inline-flex; min-height: 40px; align-items: center; 
 .order-mark text { font: 700 8px/1 "DM Sans", Arial, sans-serif; fill: #1f5c40; }
 @media (max-width: 720px) {
   .guide-lines > div { grid-template-columns: 1fr; gap: 1px; }
+}
+
+/* Practice score, hand moves, press/hold diagrams, and richer next-up cards */
+.guide-location { margin: 4px 0 0; font-size: 11px; font-weight: 600; color: #5c6a61; }
+.guide-spoken { font-size: 11px; font-weight: 600; color: var(--muted, #6f6a60); }
+.guide-duration { margin-left: auto; padding: 2px 8px; border: 1px solid #e5e0d3; border-radius: 999px; background: #fffdf8; font-size: 10.5px; font-weight: 600; color: #4a5a51; white-space: nowrap; }
+.guide-note.hold { border-color: #efd9b5; background: #fffaf0; }
+.guide-move { color: #7b5212 !important; font-weight: 600; }
+.guide-held-over { margin: -2px 0 10px; font-size: 12px; line-height: 1.45; font-weight: 600; color: #7b5212; }
+.guide-diagram { min-width: 0; max-width: 100%; margin: 4px 0 10px; padding: 10px 12px; border: 1px solid #e5e0d3; border-radius: 12px; background: #fffdf8; }
+.guide-diagram-scroll { overflow-x: auto; padding-bottom: 4px; }
+.guide-diagram svg { display: block; max-width: 100%; height: auto; }
+.guide-diagram-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 10.5px; color: #33443a; }
+.guide-diagram-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.diagram-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; flex: 0 0 auto; }
+.diagram-swatch.press { background: #3c9a68; border: 1px solid #236a46; animation: guide-press-flash 1s ease-in-out infinite; }
+.diagram-swatch.hold { background: #f2c166; border: 1px solid #b9751a; box-shadow: 0 0 0 2px rgba(185, 117, 26, .2); }
+.guide-diagram-caption { margin: 6px 0 0; font-size: 11.5px; line-height: 1.45; color: #4a5a51; }
+.mini-keyboard { position: relative; height: 84px; margin: 2px auto 0; }
+.mini-key { position: absolute; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; padding-bottom: 4px; box-sizing: border-box; border: 1px solid #b8c0b8; border-radius: 0 0 4px 4px; background: #fffdf8; font: 700 9px/1.1 var(--display, Georgia, serif); color: #33443a; }
+.mini-key.white { height: 84px; }
+.mini-key.black { height: 52px; z-index: 2; background: #26332c; border-color: #1b251f; color: #f7f4ea; }
+.mini-key .mini-finger { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: rgba(255, 255, 255, .85); color: #1f2a24; font-size: 9px; }
+.mini-key .mini-label { font-size: 8.5px; letter-spacing: -.02em; }
+.mini-key.press { background: #3c9a68; border-color: #236a46; color: #fff; animation: guide-press-flash 1s ease-in-out infinite; }
+.mini-key.black.press { background: #2f8a5c; }
+.mini-key.hold { background: #f2c166; border-color: #b9751a; color: #4a3210; box-shadow: 0 0 0 3px rgba(185, 117, 26, .25); }
+.mini-key.black.hold { background: #c98a22; color: #fff; }
+.mini-key.hold .mini-finger { background: rgba(255, 255, 255, .8); color: #3c2808; }
+.guide-diagram-keys { display: flex; flex-wrap: wrap; gap: 6px; }
+.guide-key-chip { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; min-width: 44px; padding: 6px 8px; border: 1px solid #cfd6cf; border-radius: 8px; background: #fffdf8; font: 700 11px/1.2 var(--display, Georgia, serif); color: #2a352f; }
+.guide-key-chip small { font-size: 8.5px; font-weight: 600; color: var(--muted, #6f6a60); }
+.guide-key-chip.press { background: #3c9a68; border-color: #236a46; color: #fff; animation: guide-press-flash 1s ease-in-out infinite; }
+.guide-key-chip.press small { color: #eaf7ef; }
+.guide-key-chip.hold { background: #f2c166; border-color: #b9751a; color: #4a3210; box-shadow: 0 0 0 3px rgba(185, 117, 26, .2); }
+.mini-fret-target circle { fill: #fffdf8; stroke: #7d8780; stroke-width: 1; }
+.mini-fret-target text { font: 700 9px "DM Sans", Arial, sans-serif; fill: #1f2a24; }
+.mini-fret-target.press circle { fill: #3c9a68; stroke: #236a46; animation: guide-press-flash 1s ease-in-out infinite; }
+.mini-fret-target.press text { fill: #fff; }
+.mini-fret-target.hold circle { fill: #f2c166; stroke: #b9751a; stroke-width: 1.5; }
+@keyframes guide-press-flash { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+.next-up-item { min-width: 0; max-width: none; }
+.next-up-item b { white-space: normal; overflow-wrap: anywhere; }
+.next-up-item small { white-space: normal; line-height: 1.35; overflow-wrap: anywhere; }
+.next-up-detail { font-size: 10px; color: var(--muted, #6f6a60); }
+.next-up-move { font-style: normal; font-size: 9.5px; line-height: 1.35; color: #b9751a; }
+.practice-score { padding: 12px 14px; border: 1px solid #e5e0d3; border-radius: 13px; background: #fffdf8; }
+.practice-score-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; font-size: 11px; color: var(--muted, #6f6a60); }
+.practice-score .measure-grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.coach-practice-score { margin: 14px 16px 0; }
+.coach-practice-score .practice-score { margin: 0; }
+.studio-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; min-width: 0; }
+.studio-guide { margin-bottom: 14px; }
+.studio-main .studio-guide { margin-bottom: 0; }
+.score-note.is-current-note .note-head { fill: #0f5a44; stroke: #0f5a44; }
+.score-note.is-current-note .note-head.hollow { fill: #e2f4ea; }
+.score-note.is-current-note .note-stem { stroke: #0f5a44; }
+.score-note.is-current-note .order-mark circle { fill: #2f7f55; stroke: #2f7f55; }
+.score-note.is-current-note .order-mark text { fill: #fff; }
+.piano-key.piano-white.key-hold, .piano-key.piano-black.key-hold { background: #f2c166; border-color: #b9751a; box-shadow: 0 0 0 3px rgba(185, 117, 26, .28); color: #3d2a0c; }
+.piano-key.piano-black.key-hold { background: #c98a22; color: #fff; }
+.piano-key.piano-white.key-press, .piano-key.piano-black.key-press { background: #9ad4ae; border-color: #2f7f55; animation: guide-press-flash 1s ease-in-out infinite; }
+.piano-key.piano-black.key-press { background: #4f9f72; color: #fff; }
+.legend-hold { background: #f2c166; border: 1px solid #b9751a; }
+.legend-press { background: #3c9a68; border: 1px solid #2f7f55; animation: guide-press-flash 1s ease-in-out infinite; }
+.guitar-fret.is-hold, .flute-note-card.is-hold { border-color: #b9751a; background: #f2c166; box-shadow: inset 0 0 0 1px #b9751a; color: #3d2a0c; }
+.guitar-fret.is-press, .flute-note-card.is-press { border-color: #2f7f55; background: #9ad4ae; box-shadow: inset 0 0 0 1px #2f7f55; animation: guide-press-flash 1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .diagram-swatch.press, .mini-key.press, .guide-key-chip.press, .mini-fret-target.press circle,
+  .next-up-item .legend-press, .piano-key.key-press, .guitar-fret.is-press, .flute-note-card.is-press { animation: none; }
 }
 
 /* Separate instrument parts: per-part instrument, sound, mute, solo */

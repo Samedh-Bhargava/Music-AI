@@ -486,6 +486,7 @@
     const showDynamics = options.showDynamics !== false;
     const showArticulations = options.showArticulations !== false;
     const selectedIds = options.selectedIds instanceof Set ? options.selectedIds : new Set();
+    const currentIds = options.currentIds instanceof Set ? options.currentIds : new Set(Array.isArray(options.currentIds) ? options.currentIds : []);
     const orderNumbers = options.orderNumbers && typeof options.orderNumbers === "object" ? options.orderNumbers : {};
     const mutedParts = options.mutedParts instanceof Set ? options.mutedParts : new Set(Array.isArray(options.mutedParts) ? options.mutedParts : []);
     if (!notes.length && !rests.length) {
@@ -563,6 +564,7 @@
         if (isTied(note)) classes.push("is-tied");
         if (note.slurStart || note.slurStop) classes.push("is-slurred");
         if (selectedIds.has(note.id)) classes.push("is-selected");
+        if (currentIds.has(note.id)) classes.push("is-current-note");
         if (note.confidence != null && Number(note.confidence) < 0.45) classes.push("is-uncertain");
         if (mutedParts.has(String(note.part || "P1"))) classes.push("is-muted");
         return `<g class="${classes.join(" ")}" data-note-id="${escapeXml(note.id)}" data-note-pitch="${escapeXml(note.pitch)}" data-note-measure="${measureNumber}" data-note-beat="${escapeXml(note.beat)}" data-note-kind="${escapeXml(event.family.id)}" data-note-articulation="${escapeXml(summary)}" data-note-finger="${escapeXml(note.finger || "")}" data-note-dynamic="${escapeXml(note.dynamic || "")}" data-note-tie="${isTied(note) ? "true" : "false"}" data-note-slur="${note.slurStart || note.slurStop ? "true" : "false"}" data-note-duration="${escapeXml(note.duration)}" data-note-order="${order != null ? escapeXml(order) : ""}"><title>${escapeXml(title)}</title>${ledgerLines.join("")}${orderBadge}${accidental}${head}${dot}${ornamentSvg}${marks}</g>`;
