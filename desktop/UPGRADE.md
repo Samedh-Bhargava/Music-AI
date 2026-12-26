@@ -1,10 +1,10 @@
-# Upgrade Sonora Desktop to version 1.2.5
+# Upgrade Sonora Desktop to version 1.2.6
 
 This guide replaces an older Sonora desktop app or source checkout with the new version. The new version keeps the same app id (`com.sonora.musicstudio`), so your saved scores stay in the app profile when you install over the old app.
 
-**What is new in 1.2.5:** Piano scores get an **External Piano** section in Studio. Connect a KAWAI KDP120 or another MIDI piano over Web MIDI, scan devices, send a test note, then play the score with pause, resume, stop and emergency All notes off. Tempo, velocity, transpose, left/right/both hands, part and staff selection are included. The shared `static/midi.js` and `static/midi-panel.js` modules serve the website, desktop app and mobile web, using absolute timing, a single look-ahead scheduler, correct tie and pedal handling, and guaranteed note release. Uploads now show real upload progress, sessions keep the last view and MIDI preferences, and saved scores load offline from the service worker cache (`sonora-shell-v24`). The desktop MIDI permission allows only `midi` (no SysEx) and only for the bundled local page.
+**What is new in 1.2.6:** Cloud readiness for the website and phone. The server reads `PORT`/`HOST` from the environment, the Docker image starts `python -m server.main` with the public-bind authentication guard, and the website shows a clear sign-in state when `SONORA_REQUIRE_AUTH=true` (top-bar **Sign in to analyze**, an Analyze dialog notice, and the account dialog opening after a 401). The shared `static/auth-state.js` module serves the website, desktop app and mobile web; the service worker cache is `sonora-shell-v25`. The full cloud guide is in [DEPLOY.md](../DEPLOY.md). The desktop app still binds its local server to `127.0.0.1` only. Everything from 1.2.5 remains: the Piano-only External Piano MIDI playback, upload progress, session persistence and offline cached scores.
 
-**Hardware limits:** a real KAWAI KDP120 and a real Android phone were not available for this release. Mock MIDI tests prove the message logic and panel flow, not KAWAI compatibility. Wired USB MIDI works when the OS exposes the piano as a MIDI output; Bluetooth MIDI works only when the OS exposes the KDP120's BLE MIDI port (browsers cannot pair raw BLE MIDI themselves). Android Chrome can use devices Android exposes, but a reliable wireless phone workflow still needs the later native Android app.
+**Hardware limits:** a real KAWAI KDP120 and a real Android phone were not available for this release. Mock MIDI tests prove the message logic and panel flow, not KAWAI compatibility. Docker is not installed in the build VM, so the cloud image build and container start were not run there; see `DEPLOY.md`.
 
 ## 1. Back up your scores first
 
@@ -66,7 +66,7 @@ npm run build:linux    # Linux
 ```
 
 - `npm run build:python` creates `desktop/python/dist/` with the local Python runtime, including the updated OMR, ffprobe lookup, and song analysis server code.
-- This version adds External Piano playback for Piano scores (Web MIDI note output, with connect, scan, device select, test note, play, pause, resume, stop, All notes off, progress, measure/beat, tempo, velocity, transpose, hands, part and staff selection), upload progress, session persistence, and offline cached scores. The desktop static bundle includes `midi.js` and `midi-panel.js` plus the existing `guidance.js`, `mic.js`, `samples.js`, `parts.js`, `plan.js` modules and `static/samples/*.wav`. The service worker cache is `sonora-shell-v24`. It also keeps the 1.2.4 professional practice guidance and 1.2.0–1.2.3 features.
+- This version adds the cloud sign-in state (`auth-state.js`, top-bar **Sign in to analyze**, Analyze dialog notice, 401 handling), `PORT`/`HOST` server binding, and the guarded container start command, and keeps the 1.2.5 External Piano playback, upload progress, session persistence, and offline cached scores. The desktop static bundle includes `auth-state.js`, `midi.js` and `midi-panel.js` plus the existing `guidance.js`, `mic.js`, `samples.js`, `parts.js`, `plan.js` modules and `static/samples/*.wav`. The service worker cache is `sonora-shell-v25`. It also keeps the 1.2.4 professional practice guidance and 1.2.0–1.2.3 features.
 - The build command runs `npm run sync:web` first. It copies the current website and `server/` into `desktop/`.
 - Build the Windows installer on Windows and the macOS disk image on macOS. The Linux AppImage builds on Linux.
 - Output files go to `desktop/dist/`:

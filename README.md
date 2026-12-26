@@ -12,6 +12,8 @@ The recommended setup is Docker Desktop with Docker Compose:
 
 The first build downloads Python dependencies, the Basic Pitch model package, and the Audiveris installer. Audio inference runs locally on the server CPU and can take time; a GPU is not required. The compose port is bound to the local computer only by default.
 
+To run the server directly without Docker, use `python -m server.main` (or `python server/main.py`). It reads `PORT` and `HOST` and binds `0.0.0.0` on that port; a public bind is refused unless `SONORA_REQUIRE_AUTH=true`. For a local-only run use `python -m server.main --host 127.0.0.1`. To run Sonora on a permanent cloud host so the website and phone do not need this computer, follow [DEPLOY.md](DEPLOY.md).
+
 Open `index.html` directly if you only need the score editor. The analysis server address is not user-configurable; when served by Docker or a hosted deployment, the app connects to that same server.
 
 ## Desktop app
@@ -90,7 +92,7 @@ Uploaded image, PDF, audio, and video files are processed by the configured Sono
 
 The browser app and API are served from the same origin; cross-origin API calls are not enabled. Opening `index.html` directly is supported for score editing, but use the server URL for analysis and cloud-backed features. A damaged top-level local-storage library is not automatically replaced with the starter score; an unreadable individual score is skipped while the remaining library stays available.
 
-The Compose file binds only to `127.0.0.1`. The server also refuses to bind a non-loopback interface unless authentication is required (`SONORA_REQUIRE_AUTH=true`) or you explicitly set `SONORA_ALLOW_INSECURE_PUBLIC_BIND=true`. Before exposing a server outside your computer:
+The Compose file binds only to `127.0.0.1`. The server also refuses to bind a non-loopback interface unless authentication is required (`SONORA_REQUIRE_AUTH=true`) or you explicitly set `SONORA_ALLOW_INSECURE_PUBLIC_BIND=true`. The Docker image starts `python -m server.main`, reads `PORT` from the host, binds `0.0.0.0` on that port, and runs as the non-root `sonora` user; the image sets `SONORA_ENABLE_YTDLP=false`. [DEPLOY.md](DEPLOY.md) gives the full cloud steps for one recommended host (Render), including CPU, RAM, temporary storage, the health check URL, and all environment variables. Before exposing a server outside your computer:
 
 1. Set `SONORA_REQUIRE_AUTH=true` in the deployment environment. This makes analysis and catalog endpoints verify the signed-in Supabase session.
 2. Put the service behind HTTPS and configure the Supabase Auth site URL/redirect allowlist for the public site URL.
@@ -106,7 +108,9 @@ All settings are environment variables with conservative defaults (see `server/c
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SONORA_REQUIRE_AUTH` | `false` | Require a signed-in Supabase session for analysis/catalog endpoints. Required for public binds. |
+| `PORT` | `8000` | Port to listen on. Read from the environment, or use `--port`. Common cloud hosts set it. |
+| `HOST` | `0.0.0.0` | Interface to bind. Read from the environment, or use `--host`. Public binds require auth. |
+| `SONORA_REQUIRE_AUTH` | `false` | Require a signed-in Supabase session for analysis/catalog endpoints. Required for public binds. The frontend shows a sign-in state when the server reports this is on. |
 | `SONORA_ALLOW_INSECURE_PUBLIC_BIND` | `false` | Deliberate override allowing a public bind without auth (not recommended). |
 | `SONORA_MAX_UPLOAD_MB` | `100` | Maximum upload size; rejected during streaming. |
 | `SONORA_MAX_AUDIO_SECONDS` | `900` | Maximum audio duration (ffprobe-verified). |
@@ -124,7 +128,7 @@ All settings are environment variables with conservative defaults (see `server/c
 | `SONORA_SUBPROCESS_OUTPUT_LIMIT_KB` | `2048` | Cap on captured subprocess stdout/stderr. |
 | `SONORA_ENABLE_YTDLP` | `false` | Enable YouTube download/transcription. |
 
-`GET /api/health` reports the effective limits and feature flags.
+`GET /api/health` stays public (so hosts can check it) and reports the effective limits, feature flags, and whether authentication is required. Cloud hosts should set `SONORA_REQUIRE_AUTH=true`, keep `SONORA_ENABLE_YTDLP=false`, set `SONORA_JOB_TEMP_DIR` to a writable temporary folder, and run one instance only. No Supabase secret or service-role key is used by the server or the frontend; never add one.
 
 ## Known limitations
 

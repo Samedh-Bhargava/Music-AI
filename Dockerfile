@@ -3,12 +3,18 @@ FROM python:3.11-slim-bookworm
 ARG AUDIVERIS_SHA256=2a825e39ceeecaa6679ec8720ca2d74544532fed85f26656f258ce22f78b3e51
 ARG PIP_VERSION=26.2.2
 
+# Cloud hosts set PORT. The server reads PORT and binds 0.0.0.0 on that port.
+# It refuses a public bind unless SONORA_REQUIRE_AUTH=true (or the explicit
+# local-only override in docker-compose.yml), so the image cannot expose an
+# unauthenticated analysis server by accident.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     AUDIVERIS_BIN=audiveris \
     HOME=/home/sonora \
-    SONORA_JOB_TEMP_DIR=/tmp/sonora-jobs
+    PORT=8000 \
+    SONORA_JOB_TEMP_DIR=/tmp/sonora-jobs \
+    SONORA_ENABLE_YTDLP=false
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl ffmpeg fontconfig fonts-dejavu-core libsndfile1 tesseract-ocr tesseract-ocr-eng \
@@ -45,8 +51,9 @@ RUN useradd --create-home --home-dir /home/sonora --shell /usr/sbin/nologin sono
 USER sonora
 ENV AUDIVERIS_BIN=/opt/audiveris/bin/Audiveris
 ENV TESSDATA_PREFIX=/usr/share/tesseract-ocr/5/tessdata
-ENV SONORA_ENABLE_YTDLP=true
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5)"
-CMD ["uvicorn", "server.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('PORT', '8000') + '/api/health', timeout=5)"
+# Start through the server module, not bare uvicorn, so PORT/HOST reading and
+# the public-bind authentication guard both apply inside the container.
+CMD ["python", "-m", "server.main"]

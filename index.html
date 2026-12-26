@@ -154,6 +154,10 @@
           <span>Clear, single-instrument recordings give the cleanest notes.</span>
         </div>
       </section>
+      <div class="auth-notice" id="analysis-auth-notice" hidden>
+        <span>This Sonora server needs an account before it can analyze files. Sign in or create an account to continue.</span>
+        <button class="button primary" type="button" data-action="open-cloud">Sign in</button>
+      </div>
       <div class="analysis-actions">
         <button class="button primary analysis-run" type="button" data-action="run-analysis">Analyze score</button>
         <span class="analysis-note">Analysis runs on this server. You can close the page while it works.</span>
@@ -211,6 +215,7 @@
   <script src="/static/mic.js" defer></script>
   <script src="/static/midi.js" defer></script>
   <script src="/static/midi-panel.js" defer></script>
+  <script src="/static/auth-state.js" defer></script>
   <script src="/static/app.js" defer></script>
 </body>
 </html>

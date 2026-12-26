@@ -106,6 +106,38 @@ def reset_settings_cache() -> None:
     get_settings.cache_clear()
 
 
+DEFAULT_PORT = 8000
+
+
+def resolve_bind(
+    host: str | None = None,
+    port: int | None = None,
+    env: dict[str, str] | None = None,
+) -> tuple[str, int]:
+    """Return the host and port the server should listen on.
+
+    Precedence is an explicit CLI value, then the ``HOST`` and ``PORT``
+    environment variables, then the default ``0.0.0.0:8000``. Container hosts
+    set ``PORT``, so the server binds ``0.0.0.0`` on that port unless ``HOST``
+    or ``--host`` says otherwise. ``ensure_safe_bind`` still refuses a public
+    bind unless ``SONORA_REQUIRE_AUTH=true``.
+    """
+    source = os.environ if env is None else env
+    raw_port = str(source.get("PORT", "")).strip()
+    env_port: int | None = None
+    if raw_port:
+        try:
+            candidate = int(raw_port)
+        except ValueError:
+            candidate = 0
+        if 1 <= candidate <= 65535:
+            env_port = candidate
+    resolved_port = port if port is not None else (env_port if env_port is not None else DEFAULT_PORT)
+    if not host:
+        host = str(source.get("HOST", "")).strip() or "0.0.0.0"
+    return host, resolved_port
+
+
 def format_size_limit(max_bytes: int) -> str:
     """Return a friendly description of a byte limit."""
     megabytes = max_bytes / (1024 * 1024)

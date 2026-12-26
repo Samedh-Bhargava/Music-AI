@@ -21,7 +21,7 @@
       const RANGES = { Piano: [21, 108], Guitar: [40, 88], Violin: [55, 103], Flute: [60, 96], Other: [0, 127] };
       const KEY_FIFTHS = { "C major": 0, "G major": 1, "D major": 2, "A major": 3, "E major": 4, "B major": 5, "F# major": 6, "C# major": 7, "F major": -1, "Bb major": -2, "Eb major": -3, "Ab major": -4, "Db major": -5, "Gb major": -6, "Cb major": -7, "A minor": 0, "E minor": 1, "B minor": 2, "F# minor": 3, "C# minor": 4, "G# minor": 5, "D# minor": 6, "A# minor": 7, "D minor": -1, "G minor": -2, "C minor": -3, "F minor": -4, "Bb minor": -5, "Eb minor": -6, "Ab minor": -7 };
       const PIANO_KEY_MAP = { z: 60, s: 61, x: 62, d: 63, c: 64, v: 65, g: 66, b: 67, h: 68, n: 69, j: 70, m: 71, q: 72, "2": 73, w: 74, "3": 75, e: 76, r: 77, "5": 78, t: 79, "6": 80, y: 81, "7": 82, u: 83, i: 84 };
-      const state = { projects: [], currentId: null, view: "studio", filter: "", undo: [], redo: [], audio: null, sources: [], sampleBuffers: new Map(), sampleLoading: new Map(), samplePromise: null, playTimer: null, stopTimer: null, playbackScheduleTimer: null, playbackFrame: null, playback: null, playing: false, playStarted: 0, playLength: 0, playbackStartBeat: 0, playbackEndBeat: 0, practiceStart: 1, practiceEnd: 0, practiceSpeed: 1, practiceHand: "both", practiceLoop: false, pendingDeleteId: null, deletedIds: [], noteNamesVisible: false, notePage: 0, selectedNoteIds: new Set(), reviewHidden: false, toastTimer: null, apiHealth: null, songProjectId: null, songInstrumentProjectId: null, songTab: "upload", songMode: "medium", songInstrument: "Piano", songAnalyzeInstrument: "Auto", songView: "tab", guitarTuning: "standard", guitarCapo: 0, songLoop: false, songCountIn: false, songSpeed: 1, songLoopStart: 1, songLoopEnd: 0, songCountInToken: null, songSearchResults: [], songTracks: null, songActiveTrack: null, songPreview: null, songAudioUrls: {}, songJob: null, songLoading: false, songShowAll: false, songHydrating: null, practiceTool: "section", practiceFocusId: null, practiceTempo: null, practiceMetronome: false, practiceCountIn: false, loopPass: 0, practiceHistory: [], coach: null, coachFeedback: null, coachSaved: false, coachMidiStatus: "", micStatus: "", micListening: false, micPending: [], coachTiming: [], coachHistoryEntry: null, midiAccess: null, chordRound: null, chordSelected: [], externalPiano: { supported: null, status: "idle", devices: [], selectedId: "", connectedId: "", connectedName: "", message: "", playing: false, paused: false, playingProjectId: null, progress: { percent: 0, measure: 1, beat: 0, playheadSeconds: 0 }, tempo: null, velocity: 100, transpose: 0, hand: "both", partId: "all", staff: "all", canPlay: false, summary: null }, cloud: { config: null, session: null, user: null, ready: false, syncTimer: null, syncing: false, syncAgain: false } };
+      const state = { projects: [], currentId: null, view: "studio", filter: "", undo: [], redo: [], audio: null, sources: [], sampleBuffers: new Map(), sampleLoading: new Map(), samplePromise: null, playTimer: null, stopTimer: null, playbackScheduleTimer: null, playbackFrame: null, playback: null, playing: false, playStarted: 0, playLength: 0, playbackStartBeat: 0, playbackEndBeat: 0, practiceStart: 1, practiceEnd: 0, practiceSpeed: 1, practiceHand: "both", practiceLoop: false, pendingDeleteId: null, deletedIds: [], noteNamesVisible: false, notePage: 0, selectedNoteIds: new Set(), reviewHidden: false, toastTimer: null, apiHealth: null, analysisRunning: false, needsSignIn: false, songProjectId: null, songInstrumentProjectId: null, songTab: "upload", songMode: "medium", songInstrument: "Piano", songAnalyzeInstrument: "Auto", songView: "tab", guitarTuning: "standard", guitarCapo: 0, songLoop: false, songCountIn: false, songSpeed: 1, songLoopStart: 1, songLoopEnd: 0, songCountInToken: null, songSearchResults: [], songTracks: null, songActiveTrack: null, songPreview: null, songAudioUrls: {}, songJob: null, songLoading: false, songShowAll: false, songHydrating: null, practiceTool: "section", practiceFocusId: null, practiceTempo: null, practiceMetronome: false, practiceCountIn: false, loopPass: 0, practiceHistory: [], coach: null, coachFeedback: null, coachSaved: false, coachMidiStatus: "", micStatus: "", micListening: false, micPending: [], coachTiming: [], coachHistoryEntry: null, midiAccess: null, chordRound: null, chordSelected: [], externalPiano: { supported: null, status: "idle", devices: [], selectedId: "", connectedId: "", connectedName: "", message: "", playing: false, paused: false, playingProjectId: null, progress: { percent: 0, measure: 1, beat: 0, playheadSeconds: 0 }, tempo: null, velocity: 100, transpose: 0, hand: "both", partId: "all", staff: "all", canPlay: false, summary: null }, cloud: { config: null, session: null, user: null, ready: false, syncTimer: null, syncing: false, syncAgain: false } };
       const PLAYBACK_SOUNDS = ["Piano", "Guitar", "Violin", "Flute", "Synth"];
       const CHORD_PITCH_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
       const CHORD_SHAPES = [
@@ -498,18 +498,55 @@
         text.textContent = label;
         if (cancel) cancel.hidden = !(job.canCancel || job.stage === "queued" || job.stage === "running");
       }
-      function updateCloudUi(message = "", error = false) {
+      function authHelpers() {
+        return window.SonoraAuthState || {
+          authRequired: () => false,
+          needsSignIn: () => false,
+          backendStatus: () => ({ text: "AI server offline", state: "offline", needsSignIn: false }),
+          signInNotice: () => ""
+        };
+      }
+      function updateAuthUi() {
+        const helper = authHelpers();
+        const notice = $("#analysis-auth-notice");
+        const message = helper.signInNotice(state.apiHealth, state.cloud);
+        if (notice) notice.hidden = !message;
+        const runButton = document.querySelector('[data-action="run-analysis"]');
+        if (runButton && !state.analysisRunning) runButton.disabled = Boolean(message);
+        const badge = $("#ai-status");
+        if (badge && state.apiHealth) {
+          const status = helper.backendStatus(state.apiHealth, state.cloud);
+          badge.textContent = status.text;
+          badge.classList.toggle("ready", status.state === "ready");
+          badge.classList.toggle("offline", status.state === "offline");
+          badge.classList.toggle("signin", status.state === "signin");
+        }
         const accountButton = $("#cloud-account-button");
+        if (accountButton) accountButton.textContent = state.cloud.user?.email || (helper.needsSignIn(state.apiHealth, state.cloud) ? "Sign in to analyze" : "Sign in");
+      }
+      function markSignInRequired() {
+        state.needsSignIn = true;
+        updateAuthUi();
+      }
+      function openSignIn() {
+        state.needsSignIn = false;
+        populateCloudFields();
+        openDialog("cloud-dialog");
+        $("#cloud-email")?.focus();
+      }
+      function updateCloudUi(message = "", error = false) {
         const status = $("#cloud-status");
-        if (accountButton) accountButton.textContent = state.cloud.user?.email || "Sign in";
         if (status) {
           status.textContent = message || (state.cloud.ready
             ? `Signed in as ${state.cloud.user.email}. Score changes sync to your cloud library.`
             : state.cloud.user
               ? `Signed in as ${state.cloud.user.email}. Cloud sync is not complete.`
-              : "Not connected. Your current scores remain saved on this device.");
+              : authHelpers().needsSignIn(state.apiHealth, state.cloud)
+                ? "Not connected. Sign in to analyze files with the Sonora server. Your current scores remain saved on this device."
+                : "Not connected. Your current scores remain saved on this device.");
           status.classList.toggle("error", error);
         }
+        updateAuthUi();
       }
       function readCloudConfig() {
         localStorage.removeItem("sonora.cloud-config.v1");
@@ -761,8 +798,8 @@
       }
       async function apiRequest(path, options = {}) {
         const headers = new Headers(options.headers || {});
-        const { timeoutMs = 0, ...requestOptions } = options;
-        if (state.cloud.session) {
+        const { timeoutMs = 0, auth = true, ...requestOptions } = options;
+        if (auth && state.cloud.session) {
           await ensureCloudSession();
           headers.set("Authorization", `Bearer ${state.cloud.session.access_token}`);
         }
@@ -776,7 +813,10 @@
         let data;
         try { data = await response.json(); }
         catch (_) { data = {}; }
-        if (!response.ok) throw new Error(data.detail || `The Sonora server returned HTTP ${response.status}.`);
+        if (!response.ok) {
+          if (response.status === 401) markSignInRequired();
+          throw new Error(data.detail || `The Sonora server returned HTTP ${response.status}.`);
+        }
         return data;
       }
       function uploadFormWithProgress(path, form, onProgress) {
@@ -793,6 +833,7 @@
             let data = {};
             try { data = JSON.parse(xhr.responseText || "{}"); } catch (_) { data = {}; }
             if (xhr.status >= 200 && xhr.status < 300) { resolve(data); return; }
+            if (xhr.status === 401) markSignInRequired();
             reject(new Error(data.detail || `The Sonora server returned HTTP ${xhr.status}.`));
           };
           const send = headers => {
@@ -807,19 +848,19 @@
       async function checkBackend() {
         const badge = $("#ai-status");
         try {
-          const health = await apiRequest("/api/health");
+          const health = await apiRequest("/api/health", { auth: false });
           state.apiHealth = health;
-          const score = health.models?.score_ocr?.available;
-          const audio = health.models?.audio_transcription?.available;
-          badge.textContent = score && audio ? "Local AI ready" : score || audio ? `${score ? "Score OCR" : "Audio model"} ready` : "Models unavailable";
-          badge.classList.toggle("ready", Boolean(score || audio));
-          badge.classList.toggle("offline", !score && !audio);
+          state.needsSignIn = false;
+          updateAuthUi();
           return true;
         } catch (_) {
           state.apiHealth = null;
-          badge.textContent = "Local AI offline";
-          badge.classList.remove("ready");
-          badge.classList.add("offline");
+          if (badge) {
+            badge.textContent = "AI server offline";
+            badge.classList.remove("ready", "signin");
+            badge.classList.add("offline");
+          }
+          updateAuthUi();
           return false;
         }
       }
@@ -882,6 +923,10 @@
         if (kind === "audio" && !audioExtensions.includes(extension)) { errorNode.textContent = "For audio transcription, choose a WAV, MP3, M4A, FLAC, OGG, or AIFF file."; return; }
         if (kind === "video" && !videoExtensions.includes(extension)) { errorNode.textContent = "For video transcription, choose an MP4, MOV, M4V, MKV, WebM, or AVI file."; return; }
         const isLocalMusicXml = kind === "score" && ["xml", "musicxml"].includes(extension);
+        if (!state.apiHealth) await checkBackend();
+        const signInMessage = authHelpers().signInNotice(state.apiHealth, state.cloud);
+        if (signInMessage) { errorNode.textContent = signInMessage; updateAuthUi(); openSignIn(); return; }
+        state.analysisRunning = true;
         button.disabled = true;
         button.textContent = kind === "score" ? "Recognizing notation…" : "Transcribing performance…";
         try {
@@ -930,8 +975,10 @@
           if (!isLocalMusicXml) await checkBackend();
         } catch (error) {
           errorNode.textContent = error.message;
+          if (state.needsSignIn) openSignIn();
         } finally {
-          button.disabled = false;
+          state.analysisRunning = false;
+          button.disabled = Boolean(authHelpers().signInNotice(state.apiHealth, state.cloud));
           button.textContent = $("#analysis-kind").value === "score" ? "Analyze score" : "Transcribe performance";
           if (state.analysisJob?.stage === "completed" || state.analysisJob?.stage === "failed" || state.analysisJob?.stage === "cancelled") setAnalysisProgress(null);
         }
@@ -3030,6 +3077,9 @@
         const track = trackFromButton(button);
         const info = state.songTracks;
         if (!track || !info) return;
+        if (!state.apiHealth) await checkBackend();
+        const songSignIn = authHelpers().signInNotice(state.apiHealth, state.cloud);
+        if (songSignIn) { state.songError = songSignIn; updateAuthUi(); openSignIn(); render(); return; }
         state.songError = "";
         state.songActiveTrack = track.name;
         state.songPreview = null;
@@ -3072,9 +3122,13 @@
           state.songError = error.message;
           setSongProgress(null);
           render();
+          if (state.needsSignIn) openSignIn();
         }
       }
       async function analyzeSongUpload() {
+        if (!state.apiHealth) await checkBackend();
+        const songSignIn = authHelpers().signInNotice(state.apiHealth, state.cloud);
+        if (songSignIn) { state.songError = songSignIn; updateAuthUi(); openSignIn(); render(); return; }
         const file = $("#song-file")?.files?.[0];
         if (!file) { showToast("Choose an audio file to analyze."); return; }
         const ext = file.name.split(".").pop().toLowerCase();
@@ -3123,6 +3177,7 @@
           state.songError = error.message;
           setSongProgress(null);
           render();
+          if (state.needsSignIn) openSignIn();
         }
       }
       async function cancelSongJob() {
@@ -4881,7 +4936,7 @@
         try {
           if (name.startsWith("midi-")) { handleMidiAction(name, action); return; }
           if (name === "new-project") { $("#project-error").textContent = ""; openDialog("project-dialog"); $("#new-title").focus(); }
-          else if (name === "open-cloud") { populateCloudFields(); openDialog("cloud-dialog"); }
+          else if (name === "open-cloud") openSignIn();
           else if (name === "cloud-sign-in") cloudSignIn(false);
           else if (name === "cloud-sign-up") cloudSignIn(true);
           else if (name === "cloud-reset-password") cloudResetPassword();

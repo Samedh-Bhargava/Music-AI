@@ -30,7 +30,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 
 try:
-    from .config import Settings, get_settings, reset_settings_cache
+    from .config import Settings, get_settings, reset_settings_cache, resolve_bind
     from .jobs import JobHandle, QueueFullError, get_job_queue, reset_job_queue
     from .music_fidelity import estimate_key, estimate_meter, estimate_tempo, quantize_note, spell_midi_pitch
     from .instruments import ANALYSIS_INSTRUMENTS, PLAYBACK_SOUNDS, detect_instrument, playback_sound_for, resolve_instrument
@@ -52,7 +52,7 @@ try:
     from .subprocesses import SubprocessOutputTooLarge, SubprocessTimeout, run_guarded, tail_text
 except ImportError:  # Running as a script (desktop bundle or `python server/main.py`)
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from server.config import Settings, get_settings, reset_settings_cache
+    from server.config import Settings, get_settings, reset_settings_cache, resolve_bind
     from server.jobs import JobHandle, QueueFullError, get_job_queue, reset_job_queue
     from server.music_fidelity import estimate_key, estimate_meter, estimate_tempo, quantize_note, spell_midi_pitch
     from server.instruments import ANALYSIS_INSTRUMENTS, PLAYBACK_SOUNDS, detect_instrument, playback_sound_for, resolve_instrument
@@ -75,9 +75,9 @@ except ImportError:  # Running as a script (desktop bundle or `python server/mai
 
 
 def parse_args(argv: list[str] | None = None):
-    parser = argparse.ArgumentParser(description='Sonora Local Music AI Server')
-    parser.add_argument('--port', type=int, default=8000, help='Port to run the server on')
-    parser.add_argument('--host', type=str, default='0.0.0.0', help='Host to bind to')
+    parser = argparse.ArgumentParser(description='Sonora Music AI Server')
+    parser.add_argument('--port', type=int, default=None, help='Port to run on (default: PORT environment variable, or 8000)')
+    parser.add_argument('--host', type=str, default=None, help='Host to bind (default: HOST, or 0.0.0.0 when PORT is set)')
     parser.add_argument('--desktop', action='store_true', help='Run in desktop app mode')
     parser.add_argument('--root', type=str, default='', help='Root directory for frontend files')
     return parser.parse_args(argv)
@@ -1263,11 +1263,6 @@ static_dir = ROOT / "static"
 if static_dir.exists():
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
-# In desktop mode, bind to localhost only for security
-if args.desktop:
-    args.host = "127.0.0.1"
-
-
 @app.get("/")
 async def landing_page() -> FileResponse:
     return FileResponse(ROOT / "landing.html", media_type="text/html")
@@ -1954,7 +1949,21 @@ def ensure_safe_bind(host: str, settings: Settings) -> None:
     )
 
 
-if __name__ == "__main__":
-    ensure_safe_bind(args.host, get_settings())
+def run_server(argv: list[str] | None = None) -> None:
+    """Start the HTTP server using CLI values, then HOST/PORT, then defaults.
+
+    The desktop app always binds to loopback. Any public bind still passes
+    through ``ensure_safe_bind``, so the Docker start command cannot expose an
+    unauthenticated processing server by accident.
+    """
+    cli = parse_args(argv)
+    host, port = resolve_bind(cli.host, cli.port)
+    if cli.desktop:
+        host = "127.0.0.1"
+    ensure_safe_bind(host, get_settings())
     import uvicorn
-    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+    uvicorn.run(app, host=host, port=port, log_level="info")
+
+
+if __name__ == "__main__":
+    run_server(sys.argv[1:])

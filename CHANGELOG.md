@@ -1,5 +1,60 @@
 # Changelog
 
+## Desktop 1.2.6 — Cloud-ready server: PORT binding, sign-in state, and deploy guide (2026-12-26)
+
+- Part 3 cloud readiness. The same Python process serves the website
+  (`index.html`, `/studio`, `/static/*`) and the API from one HTTPS origin.
+- The server now reads `PORT` (and optional `HOST`) from the environment:
+  `python -m server.main` binds `0.0.0.0:$PORT` by default, so common cloud
+  hosts can run it. Explicit `--port` / `--host` flags still win, and the
+  Electron desktop app still binds `127.0.0.1` only. The public-bind guard
+  (`SONORA_REQUIRE_AUTH=true`, or the explicit loopback-only compose override)
+  now also applies to the container start command. New pure helper
+  `resolve_bind()` in `server/config.py`.
+- `Dockerfile` now starts `python -m server.main` (not bare uvicorn), uses
+  `PORT` in its health check, sets `PORT=8000`, and sets
+  `SONORA_ENABLE_YTDLP=false` in the image instead of enabling it. The image
+  still installs FFmpeg/ffprobe, Audiveris 5.7.0 with a headless JRE,
+  Tesseract and Basic Pitch, and runs as the non-root `sonora` user.
+  `docker-compose.yml` stays loopback-only and passes `PORT` and
+  `SONORA_JOB_TEMP_DIR`; its local-only insecure-bind override is explicit.
+- Clear sign-in state when `SONORA_REQUIRE_AUTH=true`: new pure module
+  `static/auth-state.js` reads the public `/api/health` `authentication.required`
+  flag. The top bar shows **Sign in to analyze**, the Analyze dialog shows a
+  sign-in notice and disables the run button, and Songs upload/archive
+  analysis shows the same clear message and opens the account dialog. A 401
+  from any API call or upload marks the sign-in state and opens the dialog
+  instead of failing silently. After sign-in the badge returns to
+  **AI server ready**. Health checks no longer send the session token.
+- Auth, jobs and limits: unauthenticated `POST /api/jobs`,
+  `GET /api/jobs/{id}`, `POST /api/jobs/{id}/cancel`, `/api/analyze/*`,
+  `/api/search`, `/api/youtube*` and `/api/songs/*` return 401 with a clear
+  message; an expired session returns 401 and a Supabase outage returns 503.
+  Jobs stay tied to their signed-in owner (another user gets 404). `/api/health`
+  stays public for host health checks. Upload size, audio/video duration, PDF
+  page and image limits are still enforced server-side, and per-job temporary
+  folders (source upload, extracted audio, OMR output) are still removed after
+  processing, failure, cancellation, shutdown and on startup sweep. Source files
+  are not kept permanently or added to the score result. No service-role key is
+  used by the server or the browser.
+- New [DEPLOY.md](DEPLOY.md) guide for a non-expert: Render Docker web service
+  recommendation, resource needs (2 vCPU, 4 GB RAM recommended, 5–10 GB temp
+  disk, one always-on instance), exact build/start commands, the health check
+  URL (`/api/health`), Supabase URL settings, the full environment variable
+  list, what the image installs (Audiveris, Basic Pitch, ffmpeg/ffprobe), and
+  security notes. No deployment was performed and no host account exists in
+  this workspace.
+- Tests: new `static/test-auth.js` (frontend sign-in state helpers and wiring)
+  and `server/test_deploy.py` (PORT/HOST resolution, guarded start command,
+  401/404/503 auth responses, owner-only jobs, duration limit, temp cleanup,
+  and Docker/deploy/doc consistency). Full suites pass: 116 JavaScript tests,
+  152 Python tests pass (3 skipped), and 13 eval tests pass. Docker is not
+  installed in this VM, so the image build and container start were not run
+  here.
+- Service worker cache is now `sonora-shell-v25` and includes
+  `static/auth-state.js`. The desktop app is version 1.2.6; `desktop/static/`
+  and `desktop/server/` were synced with the web app.
+
 ## Desktop 1.2.5 — Play scores on an external MIDI piano from the website and desktop app (2026-12-25)
 
 - New **External Piano** section in Studio, shown for **Piano scores only**.

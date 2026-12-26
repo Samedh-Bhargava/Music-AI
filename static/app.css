@@ -497,6 +497,10 @@ audio.song-native { width: 100%; height: 40px; }
 .ai-status { padding: 6px 10px; border: 1px solid #e5e0d4; border-radius: 999px; background: #fffdf8; color: #76817a; font-size: 10.5px; font-weight: 600; white-space: nowrap; }
 .ai-status.ready { border-color: #cfe4d7; background: #edf7f1; color: #456c55; }
 .ai-status.offline { border-color: #efd9bd; background: #fbf2e3; color: #7b5828; }
+.ai-status.signin { border-color: #cfe0ee; background: #eef5fb; color: #2f5f82; }
+.auth-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; padding: 12px; border: 1px solid #cfe0ee; border-radius: 12px; background: #eef5fb; color: #2f5f82; font-size: 12.5px; line-height: 1.5; }
+.auth-notice[hidden] { display: none; }
+.auth-notice .button { min-height: 40px; }
 .discovery-search, .song-search-row { display: flex; gap: 8px; }
 .discovery-search input { min-width: 0; height: 40px; flex: 1; padding: 0 11px; border: 1px solid var(--line); border-radius: 10px; background: #fffdf8; font-size: 13px; }
 .discover-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, .75fr); gap: 14px; margin-top: 14px; align-items: start; }
