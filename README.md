@@ -2,6 +2,8 @@
 
 Sonora is a score editor with optional local AI processing and opt-in Supabase accounts for cloud score sync.
 
+New to Sonora? Read the [User Guide](docs/USER_GUIDE.md) for the full step-by-step guide for Windows and the phone browser.
+
 ## Run the full app
 
 The recommended setup is Docker Desktop with Docker Compose:
