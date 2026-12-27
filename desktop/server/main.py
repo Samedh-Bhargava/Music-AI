@@ -33,7 +33,15 @@ try:
     from .config import Settings, get_settings, reset_settings_cache, resolve_bind
     from .jobs import JobHandle, QueueFullError, get_job_queue, reset_job_queue
     from .music_fidelity import estimate_key, estimate_meter, estimate_tempo, quantize_note, spell_midi_pitch
-    from .instruments import ANALYSIS_INSTRUMENTS, PLAYBACK_SOUNDS, detect_instrument, playback_sound_for, resolve_instrument
+    from .instruments import (
+        ANALYSIS_INSTRUMENTS,
+        PLAYBACK_SOUNDS,
+        detect_instrument,
+        playback_sound_for,
+        predict_settings_for,
+        resolve_instrument,
+        transcription_settings,
+    )
     from .instrument_fingering import apply_instrument_fingering
     from .hand_assignment import apply_hand_assignments, assign_hands
     from .fingering import apply_fingering, recommend_fingering
@@ -55,7 +63,15 @@ except ImportError:  # Running as a script (desktop bundle or `python server/mai
     from server.config import Settings, get_settings, reset_settings_cache, resolve_bind
     from server.jobs import JobHandle, QueueFullError, get_job_queue, reset_job_queue
     from server.music_fidelity import estimate_key, estimate_meter, estimate_tempo, quantize_note, spell_midi_pitch
-    from server.instruments import ANALYSIS_INSTRUMENTS, PLAYBACK_SOUNDS, detect_instrument, playback_sound_for, resolve_instrument
+    from server.instruments import (
+        ANALYSIS_INSTRUMENTS,
+        PLAYBACK_SOUNDS,
+        detect_instrument,
+        playback_sound_for,
+        predict_settings_for,
+        resolve_instrument,
+        transcription_settings,
+    )
     from server.instrument_fingering import apply_instrument_fingering
     from server.hand_assignment import apply_hand_assignments, assign_hands
     from server.fingering import apply_fingering, recommend_fingering
@@ -895,6 +911,7 @@ def _split_note_across_bars(
 def transcribe_audio(
     source: Path, title: str, tempo: int | None = None, meter: str | None = None, instrument: str = "Piano"
 ) -> tuple[dict[str, Any], dict[str, Any]]:
+    predict_settings = predict_settings_for(instrument)
     try:
         from basic_pitch import ICASSP_2022_MODEL_PATH
         from basic_pitch.inference import Model, predict
@@ -904,9 +921,9 @@ def transcribe_audio(
             source,
             model_or_model_path=model,
             midi_tempo=tempo or 120,
-            onset_threshold=0.5,
-            frame_threshold=0.35,
-            minimum_note_length=58,
+            onset_threshold=predict_settings["onsetThreshold"],
+            frame_threshold=predict_settings["frameThreshold"],
+            minimum_note_length=predict_settings["minimumNoteLength"],
         )
     except Exception as error:
         raise RuntimeError(
@@ -926,6 +943,17 @@ def transcribe_audio(
         if 0 <= int(midi_pitch) <= 127
     ])
     resolved_instrument = resolve_instrument(instrument, detection)
+    settings = transcription_settings(resolved_instrument)
+    in_range_events = [
+        event for event in events
+        if settings["minMidi"] <= int(event[2]) <= settings["maxMidi"]
+    ]
+    if not in_range_events:
+        raise ValueError(
+            f"No notes were detected inside the {resolved_instrument} range ({settings['rangeLabel']}). "
+            "Choose Auto or Other if the recording uses a different instrument."
+        )
+    events = in_range_events
 
     # Auto-detect tempo and meter when the caller did not supply them.
     detected_tempo = tempo

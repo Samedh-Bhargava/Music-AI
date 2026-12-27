@@ -150,6 +150,7 @@ Always remember the limits: Audiveris reads printed notation, not handwriting, a
 - **Files:** `server/main.py` (`transcribe_audio` near line 895), `server/instruments.py` (instrument ranges and detection), `eval/cases/manifest.json` (instrument-tagged cases), `eval/reports/` (new baseline report), `server/test_transcribers.py` or `server/test_instruments.py`.
 - **Smallest first version:** Add a small settings table keyed by resolved instrument and use it in `predict`. Add range rejection for flute. Run the eval suite and save the report.
 - **What to measure:** pitch F1 and onset F1 per case and on the whole suite compared with the saved baseline, plus the count of detected notes outside the chosen instrument's range (should go to zero).
+- **Status: built in Desktop 1.2.10.** `TRANSCRIPTION_SETTINGS` in `server/instruments.py` holds one row per instrument (thresholds plus sounding range), and `transcribe_audio` drops notes outside the resolved instrument's range. Thresholds stay at the old values because candidate values did not raise the eval scores. New cases `flute-melody`, `violin-study`, `guitar-arpeggio`; report in `eval/reports/acc3-2026-12-27/`. Flute onset F1 0.875 to 1.0 with 0 out-of-range notes; suite onset F1 0.9261, gate passed.
 
 ### ACC-4. Beat and tempo tracking that sets the quantization grid
 
@@ -331,6 +332,7 @@ Each item is small enough to finish and check before the next starts. Keep app c
 
 - **Scope:** Add the per-instrument settings table and use it in `transcribe_audio`. Add range rejection for flute. Add at least three instrument-tagged audio cases if the suite lacks them, then run the eval suite and save the report.
 - **Measure of success:** On the full audio suite, pitch F1 and onset F1 do not drop below the baseline, and at least two cases improve by 0.03 or more. The count of notes outside the instrument range drops to zero for flute, violin, and guitar cases. The `--compare ... --fail-under 0.05` gate passes. Report the real numbers in `CHANGELOG.md`; if nothing improves, keep the old settings and say so.
+- **Status: done in Desktop 1.2.10.** Settings table and range rejection built; three instrument-tagged audio cases added. Eval (14 cases) passed the gate: onset F1 0.9261 (baseline 0.8059), offset F1 0.9094, rhythm 0.8182, tuplet 0.9545, ornament 1.0. Only `flute-melody` improves (0.875 to 1.0, from range rejection); violin and guitar thresholds did not improve, so the old thresholds stay. Out-of-range notes are 0 for all three instrument cases. Report: `eval/reports/acc3-2026-12-27/`.
 
 ### Sprint step 5: ACC-5, first half of calibrated confidence
 

@@ -114,6 +114,48 @@
       ]
     },
     {
+      "name": "flute-melody",
+      "kind": "audio",
+      "input": "flute-melody.wav",
+      "ground_truth": "flute-melody.musicxml",
+      "tempo": 96,
+      "meter": "4/4",
+      "beats_per_bar": 4.0,
+      "instrument": "Flute",
+      "categories": [
+        "instrument",
+        "range"
+      ]
+    },
+    {
+      "name": "violin-study",
+      "kind": "audio",
+      "input": "violin-study.wav",
+      "ground_truth": "violin-study.musicxml",
+      "tempo": 104,
+      "meter": "4/4",
+      "beats_per_bar": 4.0,
+      "instrument": "Violin",
+      "categories": [
+        "instrument",
+        "range"
+      ]
+    },
+    {
+      "name": "guitar-arpeggio",
+      "kind": "audio",
+      "input": "guitar-arpeggio.wav",
+      "ground_truth": "guitar-arpeggio.musicxml",
+      "tempo": 88,
+      "meter": "4/4",
+      "beats_per_bar": 4.0,
+      "instrument": "Guitar",
+      "categories": [
+        "instrument",
+        "range"
+      ]
+    },
+    {
       "name": "waltz-photo",
       "kind": "score",
       "input": "waltz-three-quarter-photo.png",

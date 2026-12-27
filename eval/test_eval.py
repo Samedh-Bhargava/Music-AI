@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import unittest
 from pathlib import Path
 
@@ -134,6 +135,23 @@ class AggregateTests(unittest.TestCase):
         ])
 
         self.assertEqual(result["meanAudioKeyMatch"], 0.5)
+
+
+class InstrumentCaseTests(unittest.TestCase):
+    def test_manifest_has_instrument_tagged_audio_cases_for_flute_violin_and_guitar(self):
+        manifest = json.loads((CASES / "manifest.json").read_text(encoding="utf-8"))
+        tagged = {}
+        for case in manifest["cases"]:
+            if case.get("kind") != "audio":
+                continue
+            self.assertTrue(case.get("instrument"))
+            if case["instrument"] != "Piano":
+                tagged.setdefault(case["instrument"], []).append(case)
+        for instrument in ("Flute", "Violin", "Guitar"):
+            self.assertIn(instrument, tagged)
+            for case in tagged[instrument]:
+                self.assertTrue((CASES / case["input"]).exists(), case["input"])
+                self.assertTrue((CASES / case["ground_truth"]).exists(), case["ground_truth"])
 
 
 if __name__ == "__main__":

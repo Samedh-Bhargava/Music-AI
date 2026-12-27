@@ -16,7 +16,14 @@ from server.instrument_fingering import (
     guitar_open_midis,
     violin_note_position,
 )
-from server.instruments import detect_instrument, playback_sound_for, resolve_instrument
+from server.instruments import (
+    detect_instrument,
+    note_in_range,
+    playback_sound_for,
+    predict_settings_for,
+    resolve_instrument,
+    transcription_settings,
+)
 from server.main import parse_musicxml, transcribe_audio
 
 
@@ -237,6 +244,148 @@ class AutoTranscriptionTests(unittest.TestCase):
             self.assertEqual(note["staffNumber"], "1")
             self.assertEqual(note["fret"], None)
             self.assertTrue(note["string"] in {"G", "D", "A", "E"} or note["instrumentFingering"] == "Outside the violin range")
+
+
+def _basic_pitch_modules(events, captured=None):
+    model_output = {"note": __import__("numpy").zeros((4, 88), dtype=float)}
+    basic_pitch = types.ModuleType("basic_pitch")
+    basic_pitch.ICASSP_2022_MODEL_PATH = "fake-model"
+    inference = types.ModuleType("basic_pitch.inference")
+    inference.Model = object
+
+    def fake_predict(*args, **kwargs):
+        if captured is not None:
+            captured.update(kwargs)
+        return model_output, None, events
+
+    inference.predict = fake_predict
+    return {"basic_pitch": basic_pitch, "basic_pitch.inference": inference}
+
+
+class InstrumentTranscriptionSettingsTests(unittest.TestCase):
+    def test_settings_table_has_one_row_per_instrument_with_its_range(self):
+        self.assertEqual(
+            (transcription_settings("Piano")["minMidi"], transcription_settings("Piano")["maxMidi"]),
+            (21, 108),
+        )
+        self.assertEqual(
+            (transcription_settings("Guitar")["minMidi"], transcription_settings("Guitar")["maxMidi"]),
+            (40, 88),
+        )
+        self.assertEqual(
+            (transcription_settings("Violin")["minMidi"], transcription_settings("Violin")["maxMidi"]),
+            (55, 103),
+        )
+        self.assertEqual(
+            (transcription_settings("Flute")["minMidi"], transcription_settings("Flute")["maxMidi"]),
+            (60, 96),
+        )
+        self.assertEqual(
+            (transcription_settings("Other")["minMidi"], transcription_settings("Other")["maxMidi"]),
+            (0, 127),
+        )
+        piano = transcription_settings("Piano")
+        for name in ("Piano", "Guitar", "Violin", "Flute", "Other"):
+            settings = transcription_settings(name)
+            self.assertEqual(settings["onsetThreshold"], piano["onsetThreshold"])
+            self.assertEqual(settings["frameThreshold"], piano["frameThreshold"])
+            self.assertEqual(settings["minimumNoteLength"], piano["minimumNoteLength"])
+            self.assertEqual(settings["rangeLabel"], transcription_settings(name)["rangeLabel"])
+        self.assertNotEqual(transcription_settings("Flute")["rangeLabel"], transcription_settings("Piano")["rangeLabel"])
+
+    def test_note_in_range_uses_instrument_bounds(self):
+        self.assertFalse(note_in_range("Flute", 43))
+        self.assertFalse(note_in_range("Flute", 59))
+        self.assertTrue(note_in_range("Flute", 60))
+        self.assertTrue(note_in_range("Flute", 96))
+        self.assertFalse(note_in_range("Flute", 97))
+        self.assertFalse(note_in_range("Guitar", 39))
+        self.assertTrue(note_in_range("Guitar", 40))
+        self.assertTrue(note_in_range("Guitar", 88))
+        self.assertFalse(note_in_range("Guitar", 89))
+        self.assertTrue(note_in_range("Other", 12))
+        self.assertTrue(note_in_range("Other", 127))
+
+    def test_predict_settings_fall_back_to_piano_when_instrument_is_auto(self):
+        piano = transcription_settings("Piano")
+        self.assertEqual(predict_settings_for("Auto"), piano)
+        self.assertEqual(predict_settings_for(""), piano)
+        self.assertEqual(predict_settings_for("auto-detect"), piano)
+        self.assertEqual(predict_settings_for("Flute"), transcription_settings("Flute"))
+        self.assertEqual(predict_settings_for("violin"), transcription_settings("Violin"))
+        self.assertEqual(predict_settings_for("Other"), transcription_settings("Other"))
+
+    def test_transcribe_audio_passes_the_instrument_settings_to_predict(self):
+        events = [(0.0, 0.5, 72, 0.8, [])]
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "take.wav"
+            source.write_bytes(b"wav")
+            probe = SimpleNamespace(returncode=1, stdout="", stderr="")
+            for instrument in ("Piano", "Guitar", "Violin", "Flute", "Other", "Auto"):
+                captured = {}
+                with patch.dict(sys.modules, _basic_pitch_modules(events, captured)), patch(
+                    "server.main._cached_basic_pitch_model", return_value=object()
+                ), patch("server.main.subprocess.run", return_value=probe):
+                    transcribe_audio(source, "Take", tempo=120, meter="4/4", instrument=instrument)
+                settings = predict_settings_for(instrument)
+                self.assertEqual(captured["onset_threshold"], settings["onsetThreshold"])
+                self.assertEqual(captured["frame_threshold"], settings["frameThreshold"])
+                self.assertEqual(captured["minimum_note_length"], settings["minimumNoteLength"])
+
+    def test_flute_transcription_drops_notes_below_c4_and_above_c7(self):
+        events = [
+            (0.0, 0.5, 43, 0.8, []),
+            (0.0, 0.5, 72, 0.8, []),
+            (0.5, 1.0, 76, 0.8, []),
+            (1.0, 1.5, 97, 0.8, []),
+            (1.5, 2.0, 96, 0.8, []),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "flute.wav"
+            source.write_bytes(b"wav")
+            probe = SimpleNamespace(returncode=1, stdout="", stderr="")
+            with patch.dict(sys.modules, _basic_pitch_modules(events)), patch(
+                "server.main._cached_basic_pitch_model", return_value=object()
+            ), patch("server.main.subprocess.run", return_value=probe):
+                score, _confidence = transcribe_audio(source, "Flute test", tempo=120, meter="4/4", instrument="Flute")
+        pitches = {note["pitch"] for note in score["notes"]}
+        self.assertEqual(score["instrument"], "Flute")
+        self.assertEqual(pitches, {"C5", "E5", "C7"})
+        self.assertNotIn("G2", pitches)
+        self.assertNotIn("C#7", pitches)
+
+    def test_guitar_and_other_keep_their_own_ranges(self):
+        events = [
+            (0.0, 0.5, 39, 0.8, []),
+            (0.0, 0.5, 40, 0.8, []),
+            (0.5, 1.0, 88, 0.8, []),
+            (1.0, 1.5, 89, 0.8, []),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "guitar.wav"
+            source.write_bytes(b"wav")
+            probe = SimpleNamespace(returncode=1, stdout="", stderr="")
+            with patch.dict(sys.modules, _basic_pitch_modules(events)), patch(
+                "server.main._cached_basic_pitch_model", return_value=object()
+            ), patch("server.main.subprocess.run", return_value=probe):
+                guitar_score, _confidence = transcribe_audio(source, "Guitar test", tempo=120, meter="4/4", instrument="Guitar")
+                other_score, _confidence = transcribe_audio(source, "Other test", tempo=120, meter="4/4", instrument="Other")
+        self.assertEqual({note["pitch"] for note in guitar_score["notes"]}, {"E2", "E6"})
+        self.assertEqual({note["pitch"] for note in other_score["notes"]}, {"D#2", "E2", "E6", "F6"})
+
+    def test_flute_transcription_explains_when_every_note_is_out_of_range(self):
+        events = [(0.0, 0.5, 43, 0.8, []), (0.5, 1.0, 48, 0.8, [])]
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "low.wav"
+            source.write_bytes(b"wav")
+            probe = SimpleNamespace(returncode=1, stdout="", stderr="")
+            with patch.dict(sys.modules, _basic_pitch_modules(events)), patch(
+                "server.main._cached_basic_pitch_model", return_value=object()
+            ), patch("server.main.subprocess.run", return_value=probe):
+                with self.assertRaises(ValueError) as caught:
+                    transcribe_audio(source, "Low test", tempo=120, meter="4/4", instrument="Flute")
+        self.assertIn("No notes were detected inside the Flute range (C4 to C7).", str(caught.exception))
+        self.assertIn("Choose Auto or Other", str(caught.exception))
 
 
 if __name__ == "__main__":

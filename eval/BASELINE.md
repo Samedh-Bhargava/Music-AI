@@ -97,3 +97,30 @@ be reviewed, especially on short or harmonically sparse recordings.
 The comparison gate passes at `--fail-under 0.05`. OMR remains unavailable
 outside Docker when Audiveris is not installed; it is not counted as an error.
 See `eval/reports/phase3-2026-12-09/report.json` for the full checkpoint.
+
+## ACC-3 checkpoint (2026-12-27)
+
+Instrument-aware range rejection added to `transcribe_audio`; Basic Pitch
+thresholds are unchanged because alternative values did not raise the scores.
+Three instrument-tagged audio cases were added: `flute-melody` (Flute),
+`violin-study` (Violin), `guitar-arpeggio` (Guitar). The flute audio also
+holds one low G2 tone that is not in the score; with the flute range (C4 to
+C7) it is dropped, without the filter (instrument `Other`) it produces two
+extra G2 notes and onset F1 0.875.
+
+| Metric | Phase 2 baseline | ACC-3 (14 cases) |
+|---|---:|---:|
+| Mean audio onset F1 | 0.8059 | 0.9261 |
+| Mean audio offset F1 | 0.7488 | 0.9094 |
+| Mean MusicXML score F1 | 1.0 | 1.0 |
+| Mean rhythm (exact-measure) score | 0.75 | 0.8182 |
+| Mean tuplet recall | 0.875 | 0.9545 |
+| Mean ornament recall | 0.875 | 1.0 |
+| Mean staff preservation | 1.0 | 1.0 |
+| Mean audio key match | Not tracked | 0.5 |
+
+Per audio case: triplets 0.9333, fast-scale 0.9697, six-eight 1.0,
+pedaled-chords 0.7742, waltz-three-quarter 0.8571, flute-melody 1.0,
+violin-study 0.9412, guitar-arpeggio 0.9333. Out-of-range notes: 0 for the
+three instrument cases. The comparison gate passes at `--fail-under 0.05`.
+Full report: `eval/reports/acc3-2026-12-27/report.json`.

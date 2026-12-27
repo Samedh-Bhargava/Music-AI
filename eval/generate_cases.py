@@ -134,7 +134,7 @@ def build_cases() -> list[dict]:
 
     def register(name: str, kind: str, tempo: int, meter: str, beats_per_bar: float,
                  xml: str, events_from_truth: bool = True, categories: tuple[str, ...] = (),
-                 instrument: str = "Piano") -> None:
+                 instrument: str = "Piano", extra_audio_events: list[dict] | None = None) -> None:
         truth = parse_musicxml_truth(xml.encode("utf-8"))
         entry = {
             "name": name,
@@ -149,7 +149,10 @@ def build_cases() -> list[dict]:
             "truth": truth,
         }
         if kind == "audio" and events_from_truth:
-            synth_wav(CASES_DIR / entry["input"], beats_to_events(truth["notes"], tempo, beats_per_bar))
+            audio_events = beats_to_events(truth["notes"], tempo, beats_per_bar)
+            if extra_audio_events:
+                audio_events = audio_events + list(extra_audio_events)
+            synth_wav(CASES_DIR / entry["input"], audio_events)
         (CASES_DIR / entry["ground_truth"]).write_text(xml, encoding="utf-8")
         cases.append(entry)
 
@@ -260,6 +263,69 @@ def build_cases() -> list[dict]:
         [measure_xml(1, waltz, attributes_xml(div, 0, 3, 4))],
     )
     register("waltz-three-quarter", "audio", 108, "3/4", 3.0, xml, categories=("meter", "rhythm"))
+
+    # --- Instrument-tagged audio cases (ACC-3) ---
+    # Every note sits inside the instrument's real sounding range so the
+    # range filter can be scored without hiding a wrong note.
+    flute_m1 = (
+        note_element(("C", 0, 5), div)
+        + note_element(("D", 0, 5), div)
+        + note_element(("E", 0, 5), div)
+        + note_element(("G", 0, 5), div)
+    )
+    flute_m2 = (
+        note_element(("E", 0, 5), div)
+        + note_element(("D", 0, 5), div)
+        + note_element(("C", 0, 5), div * 2)
+    )
+    xml = score_xml(
+        "Flute melody",
+        "Flute",
+        [measure_xml(1, flute_m1, attributes_xml(div, 0, 4, 4)), measure_xml(2, flute_m2)],
+    )
+    # The flute audio also holds one low G2 tone that is not in the score.
+    # Basic Pitch hears it as a note; the flute range (C4 to C7) must drop it.
+    register(
+        "flute-melody", "audio", 96, "4/4", 4.0, xml, categories=("instrument", "range"),
+        instrument="Flute", extra_audio_events=[{"pitch": 43, "start": 0.0, "end": 1.2}],
+    )
+
+    violin_m1 = (
+        note_element(("G", 0, 4), div)
+        + note_element(("D", 0, 5), div)
+        + note_element(("B", 0, 4), div)
+        + note_element(("G", 0, 4), div)
+    )
+    violin_m2 = (
+        note_element(("A", 0, 4), div)
+        + note_element(("E", 0, 5), div)
+        + note_element(("C", 0, 5), div)
+        + note_element(("A", 0, 4), div)
+    )
+    xml = score_xml(
+        "Violin study",
+        "Violin",
+        [measure_xml(1, violin_m1, attributes_xml(div, 0, 4, 4)), measure_xml(2, violin_m2)],
+    )
+    register("violin-study", "audio", 104, "4/4", 4.0, xml, categories=("instrument", "range"), instrument="Violin")
+
+    guitar_m1 = (
+        note_element(("E", 0, 3), div)
+        + note_element(("G", 0, 3), div)
+        + note_element(("B", 0, 3), div)
+        + note_element(("E", 0, 4), div)
+    )
+    guitar_m2 = (
+        note_element(("G", 0, 4), div)
+        + note_element(("B", 0, 4), div)
+        + note_element(("E", 0, 4), div * 2)
+    )
+    xml = score_xml(
+        "Guitar arpeggio",
+        "Guitar",
+        [measure_xml(1, guitar_m1, attributes_xml(div, 0, 4, 4)), measure_xml(2, guitar_m2)],
+    )
+    register("guitar-arpeggio", "audio", 88, "4/4", 4.0, xml, categories=("instrument", "range"), instrument="Guitar")
 
     return cases
 

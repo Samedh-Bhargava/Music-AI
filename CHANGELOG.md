@@ -1,5 +1,59 @@
 # Changelog
 
+## Desktop 1.2.10 - Instrument-aware audio transcription (2026-12-27)
+
+- ACC-3 from `docs/BRAINSTORM_UI_AND_ACCURACY.md`. `transcribe_audio` now reads
+  one settings table per instrument from `server/instruments.py`
+  (`TRANSCRIPTION_SETTINGS`, exported as `transcription_settings`,
+  `predict_settings_for`, and `note_in_range`). Each row holds the Basic Pitch
+  thresholds and the sounding range: Piano A0 to C8, Guitar E2 to E6, Violin
+  G3 to G7, Flute C4 to C7, Other the full MIDI range. The ranges match
+  `RANGES` in `static/app.js` and the server fingering tables.
+- Detected notes outside the resolved instrument's range are dropped before
+  tempo, meter, key, and quantization work. This is range rejection for flute,
+  violin, guitar, and piano. Auto applies the range of the instrument it
+  detects. If every detected note is out of range, the job stops with: "No
+  notes were detected inside the Flute range (C4 to C7). Choose Auto or Other
+  if the recording uses a different instrument."
+- Thresholds stay at the old values (onset 0.5, frame 0.35, 58 ms minimum
+  note length). Candidate values were measured with Basic Pitch 0.4.0 on the
+  audio cases and did not raise the scores. A stricter setting (0.55 onset,
+  0.4 frame, 80 ms) removed the trailing decay event on `guitar-arpeggio`, but
+  onset F1 stayed 0.9333 because the held final E4 still splits at the bar
+  line. A looser setting (0.45 onset, 0.3 frame, 50 ms) added false notes on
+  `flute-melody` (MIDI 98 and 55). The old settings stay, as the brainstorm
+  asks when nothing improves.
+- Three instrument-tagged audio cases added to `eval/generate_cases.py` and
+  `eval/cases/manifest.json`: `flute-melody` (Flute, 7 notes), `violin-study`
+  (Violin, 8 notes), and `guitar-arpeggio` (Guitar, 7 notes). The flute audio
+  also holds one low G2 tone that is not in the score, so the range filter can
+  be scored. Without the filter (instrument `Other`) Basic Pitch returns 9
+  notes including two G2, onset F1 0.875; with the flute range it returns the
+  7 score notes, onset F1 1.0, and 0 notes outside the range.
+- Eval run on 2026-12-27 with the starter suite (14 cases: 8 audio, 3 MusicXML,
+  3 OMR unavailable), saved in `eval/reports/acc3-2026-12-27/`. Gate command
+  `python -m eval run --suite starter --compare
+  eval/reports/baseline-2026-12-08/report.json --fail-under 0.05` passed
+  (exit 0).
+  - Mean audio onset F1 0.9261 (baseline 0.8059, +0.1202).
+  - Mean audio offset F1 0.9094 (baseline 0.7488, +0.1606).
+  - Mean rhythm 0.8182 (baseline 0.75), tuplet recall 0.9545 (baseline
+    0.875), ornament recall 1.0 (baseline 0.875), staff preservation 1.0.
+  - MusicXML score F1 1.0, mean audio key match 0.5.
+  - Per audio case: triplets 0.9333, fast-scale 0.9697, six-eight 1.0,
+    pedaled-chords 0.7742, waltz-three-quarter 0.8571, flute-melody 1.0,
+    violin-study 0.9412, guitar-arpeggio 0.9333. Only flute-melody improves
+    (0.875 to 1.0); one case improves by 0.03 or more.
+  - Notes outside the instrument range: 0 for flute-melody, violin-study,
+    and guitar-arpeggio. The one extra guitar note is a held E4 split at the
+    bar line and is inside the guitar range.
+- Seven new tests in `server/test_instruments.py` cover the settings table,
+  range checks, the thresholds passed to `predict`, flute range rejection
+  (drops G2 and C#7, keeps C5, E5, C7), Guitar and Other ranges, and the
+  out-of-range error text. `eval/test_eval.py` checks the three instrument
+  cases are in the manifest with their files.
+- Service worker cache stays `sonora-shell-v28` (no `static/` file changed).
+
 ## Desktop 1.2.9 - Pause and Resume in the Studio player (2026-12-27)
 
 - FIX-4 from `docs/BRAINSTORM_UI_AND_ACCURACY.md`. The Studio **Play &

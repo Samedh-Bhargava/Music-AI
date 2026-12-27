@@ -119,6 +119,7 @@ The heading is **Analyze a page or recording**. The dialog has four steps listed
 
 - **Choose your file**: tabs **Score**, **Audio**, and **Video** change the file picker. Click **Browse** to pick a file. Score accepts images (PNG, JPG, TIF, BMP), PDF, and MusicXML/XML. A MusicXML or XML file is read in your browser and does not use the server. Audio accepts WAV, MP3, M4A, FLAC, OGG, AIFF, and AIF. Video accepts MP4, MOV, M4V, MKV, WebM, and AVI.
 - **Input and timing**: choose **Input type**, **Instrument** (Auto-detect, Piano, Guitar, Violin, Flute, Other), **Tempo · BPM**, and **Time signature**. Tick **Auto-detect tempo and meter** to let Sonora estimate them. This is best for audio and video.
+- **Instrument range**: after transcription, Sonora removes notes outside the chosen instrument's sounding range: Piano A0 to C8, Guitar E2 to E6, Violin G3 to G7, Flute C4 to C7. **Other** keeps every note. **Auto-detect** uses the range of the instrument it guesses. If every detected note is outside the range, the job stops with a message and asks you to choose **Auto-detect** or **Other**.
 - The main button says **Analyze score** for a score file and **Transcribe performance** for audio or video.
 - While the job runs, a progress bar shows the stage, percent, queue position, and time estimate. **Cancel** stops the job, and it still works after a reload.
 - A blue sign-in notice appears here when the server requires an account and you are not signed in.

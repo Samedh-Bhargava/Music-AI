@@ -313,11 +313,55 @@ def playback_sound_for(instrument: str) -> str:
     return instrument if instrument in PLAYBACK_SOUNDS else "Piano"
 
 
+# Basic Pitch settings and sounding range per instrument. The MIDI ranges match
+# RANGES in static/app.js and the fingering tables on the server.
+# Every instrument keeps the original thresholds (0.5 onset, 0.35 frame, 58 ms
+# minimum note length). Other threshold values were measured on the audio eval
+# cases and did not raise the scores, so the old settings stay. The
+# instrument-aware part is the sounding range used to reject notes.
+TRANSCRIPTION_SETTINGS: dict[str, dict[str, Any]] = {
+    "Piano": {"onsetThreshold": 0.5, "frameThreshold": 0.35, "minimumNoteLength": 58, "minMidi": 21, "maxMidi": 108, "rangeLabel": "A0 to C8"},
+    "Guitar": {"onsetThreshold": 0.5, "frameThreshold": 0.35, "minimumNoteLength": 58, "minMidi": 40, "maxMidi": 88, "rangeLabel": "E2 to E6"},
+    "Violin": {"onsetThreshold": 0.5, "frameThreshold": 0.35, "minimumNoteLength": 58, "minMidi": 55, "maxMidi": 103, "rangeLabel": "G3 to G7"},
+    "Flute": {"onsetThreshold": 0.5, "frameThreshold": 0.35, "minimumNoteLength": 58, "minMidi": 60, "maxMidi": 96, "rangeLabel": "C4 to C7"},
+    "Other": {"onsetThreshold": 0.5, "frameThreshold": 0.35, "minimumNoteLength": 58, "minMidi": 0, "maxMidi": 127, "rangeLabel": "full MIDI range"},
+}
+_AUTO_INSTRUMENT_NAMES = {"", "auto", "auto-detect", "detect"}
+
+
+def transcription_settings(instrument: str | None) -> dict[str, Any]:
+    """Return a copy of the Basic Pitch settings and note range for an instrument."""
+    value = str(instrument or "").strip()
+    if value in TRANSCRIPTION_SETTINGS:
+        return dict(TRANSCRIPTION_SETTINGS[value])
+    for name in TRANSCRIPTION_SETTINGS:
+        if name.casefold() == value.casefold():
+            return dict(TRANSCRIPTION_SETTINGS[name])
+    return dict(TRANSCRIPTION_SETTINGS["Other"])
+
+
+def predict_settings_for(requested: str | None) -> dict[str, Any]:
+    """Pick inference thresholds before the final instrument is known."""
+    value = str(requested or "").strip()
+    if value.casefold() in _AUTO_INSTRUMENT_NAMES:
+        return dict(TRANSCRIPTION_SETTINGS["Piano"])
+    return transcription_settings(value)
+
+
+def note_in_range(instrument: str | None, midi_pitch: int) -> bool:
+    settings = transcription_settings(instrument)
+    return int(settings["minMidi"]) <= int(midi_pitch) <= int(settings["maxMidi"])
+
+
 __all__ = [
     "ANALYSIS_INSTRUMENTS",
     "INSTRUMENTS",
     "PLAYBACK_SOUNDS",
+    "TRANSCRIPTION_SETTINGS",
     "detect_instrument",
+    "note_in_range",
     "playback_sound_for",
+    "predict_settings_for",
     "resolve_instrument",
+    "transcription_settings",
 ]
