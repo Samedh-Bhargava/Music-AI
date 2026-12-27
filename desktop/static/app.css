@@ -494,6 +494,7 @@ audio.song-native { width: 100%; height: 40px; }
 .cloud-status.error { border-color: #f0dfdc; background: var(--red-soft); color: var(--red); }
 .toast { position: fixed; z-index: 20; right: 22px; bottom: 22px; max-width: min(430px, calc(100vw - 44px)); padding: 13px 17px; border: 1px solid #cfddd4; border-radius: 13px; background: #fffdf8; box-shadow: var(--shadow-md); color: #34463c; font-size: 12.5px; line-height: 1.5; }
 .toast[hidden] { display: none; }
+.topbar-break { display: none; }
 .ai-status { padding: 6px 10px; border: 1px solid #e5e0d4; border-radius: 999px; background: #fffdf8; color: #76817a; font-size: 10.5px; font-weight: 600; white-space: nowrap; }
 .ai-status.ready { border-color: #cfe4d7; background: #edf7f1; color: #456c55; }
 .ai-status.offline { border-color: #efd9bd; background: #fbf2e3; color: #7b5828; }
@@ -629,7 +630,15 @@ label.file-label { display: inline-flex; min-height: 40px; align-items: center; 
   .review-hero-top { flex-direction: column; }
 }
 @media (max-width: 640px) {
-  .ai-status { display: none; }
+  /* Keep the AI status word visible on phones. The top bar wraps to two rows:
+     breadcrumb and status, then the account and action buttons. */
+  .topbar { flex-wrap: wrap; gap: 6px 5px; min-height: 0; padding: 8px 12px; }
+  .top-actions { display: contents; }
+  .crumb { order: 1; flex: 1 1 auto; min-width: 0; }
+  .ai-status { display: inline-flex; order: 2; align-items: center; white-space: nowrap; }
+  .topbar-break { display: block; order: 2; flex-basis: 100%; height: 0; }
+  #cloud-account-button { order: 3; margin-left: auto; }
+  .top-actions .button:not(#cloud-account-button) { order: 4; }
   .page-head { align-items: flex-start; flex-direction: column; }
   .measure-grid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
   .analysis-dialog { width: calc(100vw - 12px); }
@@ -641,7 +650,7 @@ label.file-label { display: inline-flex; min-height: 40px; align-items: center; 
   .playback-progress { padding: 0 14px 14px; }
 }
 @media (max-width: 470px) {
-  .topbar { padding: 0 9px; }
+  .topbar { padding: 8px 9px; }
   .crumb span, .crumb i { display: none; }
   .top-actions .button span { display: none; }
   .top-actions .button svg { margin: 0; }

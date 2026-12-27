@@ -83,7 +83,7 @@ If you forget your password, type your email, click **Reset password**, and chec
 
 When the server requires an account and you are not signed in, the top bar badge reads **Sign in to analyze**, and the Analyze dialog shows a blue notice with a **Sign in** button. The **Analyze score** button is disabled until you sign in. This is expected behavior on a hosted site.
 
-Known rough edge: on a narrow phone screen the top bar badge is hidden. The account button still shows **Sign in to analyze** when sign-in is needed.
+On a phone, the badge stays visible in the top bar. The top bar uses two rows: the page name and the badge on the first row, and the account button with Analyze, Import and Export on the second row.
 
 ---
 

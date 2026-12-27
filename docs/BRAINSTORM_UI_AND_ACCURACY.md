@@ -233,6 +233,8 @@ The function `renderDiscover` exists in `static/app.js` (around line 2708) with 
 
 ### FIX-3. AI status badge is hidden on narrow phones
 
+**Status: built in Desktop 1.2.8.** The badge stays visible at 360 px and 390 px in a two-row phone top bar. See sprint step 2 below.
+
 `static/app.css` hides `.ai-status` below 640 px (`@media (max-width: 640px) { .ai-status { display: none; } }`). On a phone the user loses the only place that says **AI server offline**, **Models unavailable**, or **Sign in to analyze**. The account button partially covers it, but the account button is also clipped at small widths.
 
 - **Fix:** Keep the badge visible on phones as a compact dot or short text, or move the status into the account button and a small line under the top bar. Do not rely on color alone: keep a short word. Check 360 px and 390 px widths with no horizontal scroll.
@@ -310,6 +312,8 @@ Each item is small enough to finish and check before the next starts. Keep app c
 - **Measure of success:** 10 out of 10 reloads during a running job restore the progress bar and add the finished score to the library without a new upload. A simulated server restart shows "That job was not found. It may have expired." plus Retry. No duplicate score appears after reload. New automated tests cover the stored job helper and the owner-only job lookup.
 
 ### Sprint step 2: FIX-3, show the AI status badge on phones
+
+**Status: done in Desktop 1.2.8.** The 640 px rule that hid `.ai-status` is gone. The phone top bar wraps with a `topbar-break` element, and `static/test-auth.js` fails if the badge is ever hidden again. Browser check at 360 px and 390 px: badge visible, account button full text, no horizontal scroll.
 
 - **Scope:** Change the small-screen CSS and the top bar layout so the status word stays visible at 360 px and 390 px. Keep the account button readable. Update `static/test-auth.js` so the rule cannot silently return.
 - **Measure of success:** At 360 px and 390 px widths, the status text is visible, the page has no horizontal scroll, and the account button shows its full text. Check with a real phone viewport in the browser panel, not only by reading CSS.

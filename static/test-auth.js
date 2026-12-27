@@ -83,3 +83,20 @@ test("service worker cache includes the helpers and a bumped version", () => {
   assert.match(sw, /"\/static\/auth-state\.js"/);
   assert.match(sw, /"\/static\/job-store\.js"/);
 });
+
+test("phone layout keeps the AI status badge visible and readable", () => {
+  const css = fs.readFileSync(path.join(__dirname, "app.css"), "utf8");
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(html, /id="ai-status"/, "index.html must keep the status badge");
+  // The badge used to be hidden under 640px, which removed the only sign-in and
+  // offline clue on a phone. Guard against that rule coming back.
+  assert.doesNotMatch(css, /\.ai-status\s*\{[^}]*display:\s*none/, ".ai-status must never be hidden by CSS");
+  const phone = /@media \(max-width: 640px\) \{([\s\S]*?)\n\}/.exec(css);
+  assert.ok(phone, "the 640px media query is missing");
+  assert.match(phone[1], /\.ai-status \{ display: inline-flex;/, "the status badge must stay laid out at 640px and below");
+  assert.match(phone[1], /\.topbar \{[^}]*flex-wrap: wrap/, "the phone top bar must wrap instead of clipping");
+  assert.match(phone[1], /\.top-actions \{ display: contents;/, "top actions must join the wrapped top bar on phones");
+  assert.match(phone[1], /\.topbar-break \{ display: block; order: 2; flex-basis: 100%; height: 0; \}/, "a line break must split status from the action buttons");
+  assert.match(html, /class="topbar-break" aria-hidden="true"/, "index.html must include the phone top bar break");
+  assert.match(phone[1], /#cloud-account-button \{ order: 3; margin-left: auto; \}/, "the account button must wrap to its own row");
+});

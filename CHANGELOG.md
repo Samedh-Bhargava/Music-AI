@@ -1,5 +1,21 @@
 # Changelog
 
+## Desktop 1.2.8 - Keep the AI status badge visible on phones (2026-12-27)
+
+- FIX-3 from `docs/BRAINSTORM_UI_AND_ACCURACY.md`. Removed the
+  `@media (max-width: 640px) { .ai-status { display: none; } }` rule that
+  hid **AI server ready**, **Sign in to analyze**, **AI server offline**, and
+  **Models unavailable** on phones.
+- Below 640 px the top bar now wraps into two rows: page name and status
+  badge, then the account button with Analyze, Import, and Export. The new
+  `topbar-break` element forces the split; it is `display: none` on wider
+  screens. At 470 px and below, top bar padding stays at 8 px top and bottom.
+- `static/test-auth.js` now fails if `.ai-status` is hidden by CSS or if the
+  phone wrap rules are removed. Checked in the browser at 360 px and 390 px:
+  the badge is visible, the account button shows **Sign in to analyze** in
+  full, and the page has no horizontal scroll. Desktop widths are unchanged.
+- Service worker cache is `sonora-shell-v27`.
+
 ## Desktop 1.2.7 - Analyze jobs resume after reload, and progress text is true (2026-12-27)
 
 - FIX-2 from `docs/BRAINSTORM_UI_AND_ACCURACY.md`. The Analyze dialog saves
