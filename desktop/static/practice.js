@@ -516,6 +516,38 @@
     };
   }
 
+  // Pause and resume math for the built-in player. Times are in seconds.
+  // "elapsed" is measured from the start of the playback block, count-in included.
+  function seconds(value) {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : 0;
+  }
+  function pausePosition(now, playStarted, totalSeconds) {
+    const total = Math.max(0, seconds(totalSeconds));
+    return Math.max(0, Math.min(total, seconds(now) - seconds(playStarted)));
+  }
+
+  // Shift an event and click timeline so it starts at a saved position.
+  // events carry offsetSeconds from the start of the music; clicks carry
+  // "when" seconds from the start of the playback block (count-in included).
+  // Returned times are offsets from the new block start.
+  function resumeTimeline({ countInSeconds, totalSeconds, elapsed, events, clicks }) {
+    const countIn = Math.max(0, seconds(countInSeconds));
+    const total = Math.max(0, seconds(totalSeconds));
+    const from = Math.max(0, Math.min(total, seconds(elapsed)));
+    const remaining = Math.max(0, total - from);
+    const epsilon = 1e-6;
+    const keptEvents = (Array.isArray(events) ? events : [])
+      .map(event => ({ ...event, when: countIn + seconds(event.offsetSeconds) - from }))
+      .filter(event => event.when >= -epsilon)
+      .map(event => ({ ...event, when: Math.max(0, event.when) }));
+    const keptClicks = (Array.isArray(clicks) ? clicks : [])
+      .map(click => ({ ...click, when: seconds(click.when) - from }))
+      .filter(click => click.when >= -epsilon)
+      .map(click => ({ ...click, when: Math.max(0, click.when) }));
+    return { elapsed: from, remaining, finished: remaining <= 0.02, musicStartAtOffset: countIn - from, events: keptEvents, clicks: keptClicks };
+  }
+
   return Object.freeze({
     NOTE_NAMES,
     FALLBACK_CHORDS,
@@ -543,6 +575,8 @@
     coachFinish,
     coachSummary,
     measureBreakdown,
-    gradeFor
+    gradeFor,
+    pausePosition,
+    resumeTimeline
   });
 });

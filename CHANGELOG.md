@@ -1,5 +1,27 @@
 # Changelog
 
+## Desktop 1.2.9 - Pause and Resume in the Studio player (2026-12-27)
+
+- FIX-4 from `docs/BRAINSTORM_UI_AND_ACCURACY.md`. The Studio **Play &
+  practice** deck now has a **Pause** button while playing. Pause stops all
+  sound and keeps the playhead; the button becomes **Resume** and continues
+  from the same point. **■ Stop** still resets playback to the start.
+- Pure helpers in `static/practice.js`: `pausePosition(now, playStarted,
+  totalSeconds)` and `resumeTimeline({...})`. Six new tests in
+  `static/test-practice.js` cover clamping, shifting notes and clicks after a
+  pause, a pause during the count-in, a pause at the end, and a looped
+  section at 0.5x speed.
+- `startPlayback` now builds its plan the same way on resume and shifts the
+  event, click, and stop timers with the helper. A loop restart after a
+  resume still starts a fresh pass without the count-in. Notes that were
+  already sounding when you pause are not re-attacked on resume.
+- Browser check on the default score: pause at 0:01 held for 1.6 s, Resume
+  advanced to 0:02 and finished cleanly; Stop while paused reset the bar to
+  0:00; 0.5x speed (0:11 total), count-in, and a looped section each paused
+  and resumed. The audio itself was not heard; only the UI state and timing
+  were checked.
+- Service worker cache is `sonora-shell-v28`.
+
 ## Desktop 1.2.8 - Keep the AI status badge visible on phones (2026-12-27)
 
 - FIX-3 from `docs/BRAINSTORM_UI_AND_ACCURACY.md`. Removed the

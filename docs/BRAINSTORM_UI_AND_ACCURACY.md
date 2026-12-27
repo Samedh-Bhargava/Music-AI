@@ -244,6 +244,8 @@ The function `renderDiscover` exists in `static/app.js` (around line 2708) with 
 
 ### FIX-4. Built-in playback has Play, Stop, and Restart but no Pause
 
+**Status: built in Desktop 1.2.9.** The Studio play deck has **Pause** and **Resume**. See sprint step 3 below.
+
 Only the External Piano card has **Pause** and **Resume**. The Web Audio player in Studio stops fully when you press Stop, so a player cannot pause at a hard bar and resume in place. The guide had to list this as a missing feature.
 
 - **Fix:** Add a Pause button and a Resume button to the Studio **Play & practice** deck. Pause records the playhead and stops future notes and holds. Resume continues from the recorded position. Stop keeps its current full reset. Do not copy the MIDI scheduler blindly; test the audio path separately. Keep the practice loop and speed behavior unchanged after resume.
@@ -319,6 +321,8 @@ Each item is small enough to finish and check before the next starts. Keep app c
 - **Measure of success:** At 360 px and 390 px widths, the status text is visible, the page has no horizontal scroll, and the account button shows its full text. Check with a real phone viewport in the browser panel, not only by reading CSS.
 
 ### Sprint step 3: FIX-4, Pause and Resume in the built-in player
+
+**Status: done in Desktop 1.2.9.** Pure helpers `pausePosition` and `resumeTimeline` in `static/practice.js` with 6 new tests in `static/test-practice.js`. Pause stops all sound and keeps the playhead; Resume rebuilds the same plan and continues from that point. Browser check: pause at 0:01 held, resume advanced to 0:02 and finished; Stop while paused reset to 0:00; 0.5× speed, count-in, and a looped section each resumed correctly.
 
 - **Scope:** Add Pause and Resume to the Studio **Play & practice** deck. Pause records the playhead and stops audio. Resume continues from there. Stop still resets fully. Loop, count-in, and speed keep working.
 - **Measure of success:** Unit tests pass for the pause position helper. A manual check plays a score, pauses for 5 seconds, resumes at the same bar, and stops cleanly with no stuck sound. Loop and 0.5× speed each pass one pause and resume cycle. Update the guide and remove the "no Pause" rough edge.

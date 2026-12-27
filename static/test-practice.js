@@ -239,3 +239,82 @@ test("coach session reports per-measure accuracy, skips, and wrong presses", () 
   assert.equal(rows[2].accuracy, 100);
   assert.deepEqual(measureBreakdown(null), []);
 });
+
+// Pause and resume helpers for the built-in player.
+const { pausePosition, resumeTimeline } = require("./practice.js");
+
+test("pausePosition clamps the playhead to the playback block", () => {
+  assert.equal(pausePosition(12.5, 2, 30), 10.5);
+  assert.equal(pausePosition(1, 2, 30), 0);
+  assert.equal(pausePosition(45, 2, 30), 30);
+  assert.equal(pausePosition(NaN, 2, 30), 0);
+  assert.equal(pausePosition(5, undefined, 4), 4);
+});
+
+test("resumeTimeline with zero elapsed keeps the original timing", () => {
+  const events = [{ id: "a", offsetSeconds: 0 }, { id: "b", offsetSeconds: 1.5 }];
+  const clicks = [{ when: 0 }, { when: 1 }, { when: 2 }];
+  const timeline = resumeTimeline({ countInSeconds: 2, totalSeconds: 8, elapsed: 0, events, clicks });
+  assert.equal(timeline.elapsed, 0);
+  assert.equal(timeline.remaining, 8);
+  assert.equal(timeline.finished, false);
+  assert.equal(timeline.musicStartAtOffset, 2);
+  assert.deepEqual(timeline.events.map(event => event.when), [2, 3.5]);
+  assert.deepEqual(timeline.clicks.map(click => click.when), [0, 1, 2]);
+});
+
+test("resumeTimeline drops past notes and shifts the rest after a pause", () => {
+  // 4/4 at 0.5 s per beat, 3 beats of music after a 2 s count-in, paused at 3.4 s.
+  // That is 1.4 s into the music, so a note at 1.0 s is done and 2.0 s remains.
+  const events = [
+    { id: "past", offsetSeconds: 1.0 },
+    { id: "next", offsetSeconds: 2.0 },
+    { id: "last", offsetSeconds: 2.5 }
+  ];
+  const clicks = [{ when: 1.0 }, { when: 2.0 }, { when: 3.0 }, { when: 4.0 }];
+  const timeline = resumeTimeline({ countInSeconds: 2, totalSeconds: 5, elapsed: 3.4, events, clicks });
+  assert.equal(timeline.musicStartAtOffset, -1.4);
+  assert.equal(timeline.remaining, 1.6);
+  assert.deepEqual(timeline.events.map(event => event.id), ["next", "last"]);
+  assert.deepEqual(timeline.events.map(event => Number(event.when.toFixed(3))), [0.6, 1.1]);
+  // Clicks at 1, 2 and 3 seconds are already past; only the 4 second click remains.
+  assert.deepEqual(timeline.clicks.map(click => Number(click.when.toFixed(3))), [0.6]);
+});
+
+test("resumeTimeline keeps the remaining count-in and music after an early pause", () => {
+  const events = [{ id: "first", offsetSeconds: 0 }];
+  const clicks = [{ when: 1.0 }, { when: 2.0 }];
+  const timeline = resumeTimeline({ countInSeconds: 2, totalSeconds: 6, elapsed: 1.2, events, clicks });
+  assert.equal(Number(timeline.musicStartAtOffset.toFixed(3)), 0.8);
+  assert.equal(Number(timeline.events[0].when.toFixed(3)), 0.8);
+  assert.deepEqual(timeline.clicks.map(click => Number(click.when.toFixed(3))), [0.8]);
+});
+
+test("resumeTimeline at or past the end finishes instead of replaying", () => {
+  const timeline = resumeTimeline({ countInSeconds: 0, totalSeconds: 4, elapsed: 9, events: [{ id: "a", offsetSeconds: 1 }], clicks: [{ when: 1 }] });
+  assert.equal(timeline.elapsed, 4);
+  assert.equal(timeline.remaining, 0);
+  assert.equal(timeline.finished, true);
+  assert.equal(timeline.events.length, 0);
+  assert.equal(timeline.clicks.length, 0);
+  const negative = resumeTimeline({ countInSeconds: 0, totalSeconds: 4, elapsed: -3, events: [], clicks: [] });
+  assert.equal(negative.elapsed, 0);
+  assert.equal(negative.remaining, 4);
+});
+
+test("pause and resume survive 0.5x speed and a looped section", () => {
+  // A 2-measure loop at 60 BPM with 0.5x speed: 0.6 s per beat, 4 beats per bar.
+  const secondsPerBeat = 0.6;
+  const events = [
+    { id: "bar1", offsetSeconds: 0 },
+    { id: "bar2", offsetSeconds: 4 * secondsPerBeat }
+  ];
+  const totalSeconds = 8 * secondsPerBeat;
+  const elapsed = pausePosition(4.0, 2.0, totalSeconds);
+  assert.equal(Number(elapsed.toFixed(3)), 2.0);
+  const timeline = resumeTimeline({ countInSeconds: 0, totalSeconds, elapsed, events, clicks: [] });
+  assert.equal(Number(timeline.remaining.toFixed(3)), 2.8);
+  assert.deepEqual(timeline.events.map(event => event.id), ["bar2"]);
+  assert.equal(Number(timeline.events[0].when.toFixed(3)), 0.4);
+  assert.equal(timeline.finished, false);
+});

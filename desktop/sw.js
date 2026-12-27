@@ -1,4 +1,4 @@
-const CACHE_NAME = "sonora-shell-v27";
+const CACHE_NAME = "sonora-shell-v28";
 const APP_SHELL = [
   "/",
   "/studio",
