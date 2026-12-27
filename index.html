@@ -160,7 +160,7 @@
       </div>
       <div class="analysis-actions">
         <button class="button primary analysis-run" type="button" data-action="run-analysis">Analyze score</button>
-        <span class="analysis-note">Analysis runs on this server. You can close the page while it works.</span>
+        <span class="analysis-note">Analysis runs on this server. If you close the page, Sonora resumes the job when you come back.</span>
       </div>
       <div class="analysis-progress" id="analysis-progress" hidden>
         <div class="job-progress-track" role="progressbar" aria-label="Analysis progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -170,6 +170,7 @@
         <button class="button" type="button" data-action="cancel-analysis" id="analysis-cancel" hidden>Cancel</button>
       </div>
       <div class="error-text" id="analysis-error" role="status"></div>
+      <button class="button analysis-retry" type="button" data-action="retry-analysis" id="analysis-retry" hidden>Retry</button>
     </div>
     <div class="dialog-foot"><button class="button" type="button" data-action="close-dialog">Close</button></div>
   </dialog>
@@ -216,6 +217,7 @@
   <script src="/static/midi.js" defer></script>
   <script src="/static/midi-panel.js" defer></script>
   <script src="/static/auth-state.js" defer></script>
+  <script src="/static/job-store.js" defer></script>
   <script src="/static/app.js" defer></script>
 </body>
 </html>

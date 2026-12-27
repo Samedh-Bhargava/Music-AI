@@ -222,6 +222,8 @@ The function `renderDiscover` exists in `static/app.js` (around line 2708) with 
 
 ### FIX-2. Analyze job is lost if the dialog closes or the page reloads
 
+**Status: built in Desktop 1.2.7.** The job record now survives reloads and a closed dialog. See sprint step 1 below.
+
 `pollJob` (around line 885) only runs while the Analyze dialog is open. Progress text says "You can close this page; Sonora keeps working and the score will appear here." That is false in this build: the job id lives in memory, and no code reconnects on load. A server restart also drops jobs from the queue list.
 
 - **Fix:** Save the active job id and its kind in `localStorage` when a job is created and clear it when the result lands. On app start, and when the Analyze dialog opens, fetch the job by id: show progress again if it is still running, apply the result if finished, and show "That job was not found. It may have expired." with a Retry button if the server forgot it. On the server, `GET /api/jobs/{id}` already returns the owner's job while it is in memory; keep that. If the server restarts, the user gets a clear message instead of a silent loss. Fix the progress text or make it true.
@@ -300,6 +302,8 @@ Ordering notes: the top three are small or medium fixes with immediate trust gai
 Each item is small enough to finish and check before the next starts. Keep app code and docs in the same small commits. Run `npm test` and the eval suite after the accuracy item.
 
 ### Sprint step 1: FIX-2, keep and resume Analyze jobs
+
+**Status: done in Desktop 1.2.7.** New helper `static/job-store.js` with `static/test-job-store.js`. The record is saved on upload, resumed on load and when Analyze opens, cleared on finish, fail, cancel or expiry, and Retry opens the file picker again.
 
 - **Scope:** Save the job id with its kind and started time in `localStorage`. Resume polling on load and when the Analyze dialog opens. Apply a completed result once. Show a clear expired message with a Retry button when the server no longer has the job. Correct the progress text so it matches real behavior.
 - **Also:** Keep Cancel working after a reload. Clear the saved id when a job finishes, fails, or is cancelled.

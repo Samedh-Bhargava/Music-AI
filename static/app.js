@@ -864,7 +864,65 @@
           return false;
         }
       }
-      function setAnalysisProgress(job) {
+      function jobStoreHelpers() {
+        return window.SonoraJobStore || {
+          KEY: "sonora.analysis-job.v1",
+          MISSING_TEXT: "That job was not found. It may have expired.",
+          cleanRecord: value => value && typeof value.id === "string" && value.id ? value : null,
+          encode: record => JSON.stringify(record),
+          decode: raw => { try { return JSON.parse(raw); } catch (_) { return null; } },
+          isStale: () => false,
+          isTerminal: stage => ["completed", "failed", "cancelled", "not_found"].includes(stage),
+          isSameRecord: (a, b) => Boolean(a && b && a.id === b.id),
+          progressLabel: job => job?.message || "Working…"
+        };
+      }
+      function readAnalysisJobRecord() {
+        const helper = jobStoreHelpers();
+        try {
+          const record = helper.decode(localStorage.getItem(helper.KEY));
+          if (!record) return null;
+          if (helper.isStale(record)) { localStorage.removeItem(helper.KEY); return null; }
+          return record;
+        } catch (_) { return null; }
+      }
+      function saveAnalysisJobRecord(record) {
+        const helper = jobStoreHelpers();
+        const encoded = helper.encode(record);
+        if (!encoded) return;
+        try { localStorage.setItem(helper.KEY, encoded); } catch (_) { /* Storage can be blocked or full. */ }
+      }
+      function clearAnalysisJobRecord(jobId = null) {
+        const helper = jobStoreHelpers();
+        try {
+          if (jobId) {
+            const stored = helper.decode(localStorage.getItem(helper.KEY));
+            if (stored && stored.id !== jobId) return;
+          }
+          localStorage.removeItem(helper.KEY);
+        } catch (_) { /* Storage can be blocked. */ }
+      }
+      function isAnalysisDialogOpen() {
+        return Boolean($("#analysis-dialog")?.open);
+      }
+      function hideAnalysisRetry() {
+        const retry = $("#analysis-retry");
+        if (retry) retry.hidden = true;
+      }
+      function showAnalysisRetry(message) {
+        const errorNode = $("#analysis-error");
+        const retry = $("#analysis-retry");
+        if (errorNode) errorNode.textContent = message;
+        if (retry) retry.hidden = false;
+        if (!isAnalysisDialogOpen()) showToast(`${message} Open Analyze and choose the file again to retry.`);
+      }
+      function resetAnalysisRunButton() {
+        const button = document.querySelector('[data-action="run-analysis"]');
+        if (!button) return;
+        button.disabled = state.analysisRunning || Boolean(authHelpers().signInNotice(state.apiHealth, state.cloud));
+        button.textContent = $("#analysis-kind")?.value === "score" ? "Analyze score" : "Transcribe performance";
+      }
+      function setAnalysisProgress(job, options = {}) {
         const wrap = $("#analysis-progress");
         const bar = $("#analysis-progress-bar");
         const text = $("#analysis-progress-text");
@@ -875,26 +933,127 @@
         const percent = Math.max(0, Math.min(100, Number(job.percent) || 0));
         bar.style.width = `${percent}%`;
         bar.parentElement.setAttribute("aria-valuenow", String(Math.round(percent)));
-        let label = job.message || "Working…";
-        if (job.stage === "queued" && job.queuePosition) label = `Waiting in line — position ${job.queuePosition}. ${label}`;
-        if (job.etaSeconds != null) label += ` About ${Math.max(1, Math.round(job.etaSeconds))} seconds to go.`;
-        if (job.stage !== "uploading") label += " You can close this page; Sonora keeps working and the score will appear here.";
-        text.textContent = label;
+        text.textContent = jobStoreHelpers().progressLabel(job, options);
         if (cancel) cancel.hidden = !(job.canCancel || job.stage === "queued" || job.stage === "running");
+      }
+      function jobError(message, code, job = null) {
+        const error = new Error(message);
+        error.code = code;
+        if (job) error.job = job;
+        return error;
       }
       async function pollJob(jobId, onProgress = setAnalysisProgress) {
         let delay = 1200;
         while (true) {
-          const job = await apiRequest(`/api/jobs/${encodeURIComponent(jobId)}`);
+          let job;
+          try {
+            job = await apiRequest(`/api/jobs/${encodeURIComponent(jobId)}`);
+          } catch (error) {
+            if (/job was not found/i.test(error.message || "")) throw jobError(jobStoreHelpers().MISSING_TEXT, "job_missing");
+            throw error;
+          }
           state.analysisJob = job;
           onProgress(job);
           if (job.stage === "completed") return job.result;
-          if (job.stage === "failed") throw new Error(job.error?.message || "The analysis failed. Try a clearer or shorter file.");
-          if (job.stage === "cancelled") throw new Error("The analysis was cancelled.");
-          if (job.stage === "not_found") throw new Error("That analysis was not found. It may have expired; please try again.");
+          if (job.stage === "failed") throw jobError(job.error?.message || "The analysis failed. Try a clearer or shorter file.", "failed", job);
+          if (job.stage === "cancelled") throw jobError("The analysis was cancelled.", "cancelled", job);
+          if (job.stage === "not_found") throw jobError(jobStoreHelpers().MISSING_TEXT, "job_missing", job);
           await new Promise(resolve => setTimeout(resolve, delay));
           delay = Math.min(delay * 1.4, 5000);
         }
+      }
+      // Add an analyzed score to the library once. A saved project carrying the
+      // same job id proves an earlier attempt already landed, even after reload.
+      function applyAnalysisResult(jobId, kind, response) {
+        if (!response || !response.score) throw new Error("The analysis finished without a result.");
+        const existing = jobId ? state.projects.find(project => project?.source?.jobId === jobId) : null;
+        if (existing) {
+          state.currentId = existing.id;
+          state.view = "studio";
+          persist();
+          closeDialogs();
+          render();
+          showToast("That analysis is already in your library. Sonora opened the saved score.");
+          return existing;
+        }
+        const project = normalizeProject(response.score);
+        project.analysis = response.confidence || null;
+        project.source = { ...(response.source || { kind }) };
+        if (jobId) project.source.jobId = jobId;
+        state.projects.unshift(project);
+        state.currentId = project.id;
+        state.view = "studio";
+        state.undo = [];
+        state.redo = [];
+        state.selectedNoteIds = new Set();
+        state.reviewHidden = false;
+        state.notePage = 0;
+        persist();
+        closeDialogs();
+        render();
+        const guessText = project.instrumentDetection ? ` Instrument guess: ${project.instrumentDetection.instrument} (${Math.round((Number(project.instrumentDetection.confidence) || 0) * 100)}%).` : "";
+        showToast(`${project.notes.length} notes read across ${project.measureCount} measures.${guessText} Review the highlighted notes before exporting.`);
+        return project;
+      }
+      // Reconnect to the saved job after a reload, a closed dialog, or a brief
+      // network drop. Runs once at start and again whenever Analyze opens.
+      async function resumeAnalysisJob() {
+        const helper = jobStoreHelpers();
+        const record = readAnalysisJobRecord();
+        if (!record) return false;
+        if (state.analysisRunning) {
+          if (isAnalysisDialogOpen() && state.analysisJob) {
+            hideAnalysisRetry();
+            setAnalysisProgress(state.analysisJob, { resuming: true });
+          }
+          return true;
+        }
+        state.analysisRunning = true;
+        state.analysisJob = { id: record.id, kind: record.kind, stage: "queued", percent: 0, message: "Checking your last analysis job.", canCancel: true };
+        if (isAnalysisDialogOpen()) {
+          const errorNode = $("#analysis-error");
+          if (errorNode) errorNode.textContent = "";
+          hideAnalysisRetry();
+        }
+        const button = document.querySelector('[data-action="run-analysis"]');
+        if (button) { button.disabled = true; button.textContent = "Checking analysis…"; }
+        setAnalysisProgress(state.analysisJob, { resuming: true });
+        try {
+          const response = await pollJob(record.id, job => setAnalysisProgress(job, { resuming: !helper.isTerminal(job.stage) }));
+          applyAnalysisResult(record.id, record.kind, response);
+          clearAnalysisJobRecord(record.id);
+        } catch (error) {
+          const stage = state.analysisJob?.stage;
+          const finished = ["completed", "failed", "cancelled"].includes(stage);
+          if (finished || ["job_missing", "cancelled", "failed"].includes(error.code)) clearAnalysisJobRecord(record.id);
+          setAnalysisProgress(null);
+          if (error.code === "job_missing") {
+            showAnalysisRetry(helper.MISSING_TEXT || "That job was not found. It may have expired.");
+          } else if (isAnalysisDialogOpen()) {
+            const errorNode = $("#analysis-error");
+            if (errorNode) errorNode.textContent = error.message;
+          } else {
+            showToast(error.message);
+          }
+          if (state.needsSignIn) openSignIn();
+        } finally {
+          state.analysisRunning = false;
+          state.analysisJob = null;
+          resetAnalysisRunButton();
+        }
+        return true;
+      }
+      async function retryAnalysisJob() {
+        hideAnalysisRetry();
+        const errorNode = $("#analysis-error");
+        if (errorNode) errorNode.textContent = "";
+        setAnalysisProgress(null);
+        if ($("#analysis-file")?.files?.[0]) { await runAnalysis(); return; }
+        const hint = $("#analysis-file-hint");
+        if (hint) hint.textContent = "Choose the file again, then click Analyze score to run it again.";
+        showToast("Choose the file again, then run the analysis.");
+        const input = $("#analysis-file");
+        if (input && typeof input.click === "function") input.click();
       }
       async function cancelAnalysisJob() {
         const job = state.analysisJob;
@@ -926,16 +1085,20 @@
         if (!state.apiHealth) await checkBackend();
         const signInMessage = authHelpers().signInNotice(state.apiHealth, state.cloud);
         if (signInMessage) { errorNode.textContent = signInMessage; updateAuthUi(); openSignIn(); return; }
+        hideAnalysisRetry();
         state.analysisRunning = true;
         button.disabled = true;
         button.textContent = kind === "score" ? "Recognizing notation…" : "Transcribing performance…";
+        let jobId = "";
         try {
           let response;
+          let appliedKind = kind;
           if (isLocalMusicXml) {
             const text = await file.text();
             const project = importMusicXml(text, file.name.replace(/\.(musicxml|xml)$/i, ""));
             project.source = { kind: "musicxml", filename: file.name };
             response = { score: project, source: project.source };
+            appliedKind = "musicxml";
           } else {
             const form = new FormData();
             form.append("file", file);
@@ -950,37 +1113,28 @@
             const created = await uploadFormWithProgress("/api/jobs", form, progress => {
               const total = progress.total > 0 ? progress.total : file.size;
               const percent = total ? Math.min(100, Math.round(progress.loaded / total * 100)) : 0;
-              setAnalysisProgress({ stage: "uploading", percent, message: `Uploading ${file.name} — ${percent}%` });
+              setAnalysisProgress({ stage: "uploading", percent, message: `Uploading ${file.name}: ${percent}%` });
             });
+            jobId = created.id;
+            saveAnalysisJobRecord({ id: created.id, kind: created.kind || kind, startedAt: Date.now() });
             state.analysisJob = created;
             setAnalysisProgress(created);
             response = await pollJob(created.id);
           }
-          const project = normalizeProject(response.score);
-          project.analysis = response.confidence || null;
-          project.source = response.source || { kind };
-          state.projects.unshift(project);
-          state.currentId = project.id;
-          state.view = "studio";
-          state.undo = [];
-          state.redo = [];
-          state.selectedNoteIds = new Set();
-          state.reviewHidden = false;
-          state.notePage = 0;
-          persist();
-          closeDialogs();
-          render();
-          const guessText = project.instrumentDetection ? ` Instrument guess: ${project.instrumentDetection.instrument} (${Math.round((Number(project.instrumentDetection.confidence) || 0) * 100)}%).` : "";
-          showToast(`${project.notes.length} notes read across ${project.measureCount} measures.${guessText} Review the highlighted notes before exporting.`);
+          if (jobId) clearAnalysisJobRecord(jobId);
+          applyAnalysisResult(jobId, appliedKind, response);
           if (!isLocalMusicXml) await checkBackend();
         } catch (error) {
-          errorNode.textContent = error.message;
+          const finished = Boolean(state.analysisJob && ["completed", "failed", "cancelled"].includes(state.analysisJob.stage));
+          // A dropped connection keeps the record so the job can be resumed later.
+          if (jobId && (finished || ["job_missing", "cancelled", "failed"].includes(error.code))) clearAnalysisJobRecord(jobId);
+          if (error.code === "job_missing") showAnalysisRetry(error.message);
+          else errorNode.textContent = error.message;
           if (state.needsSignIn) openSignIn();
         } finally {
           state.analysisRunning = false;
-          button.disabled = Boolean(authHelpers().signInNotice(state.apiHealth, state.cloud));
-          button.textContent = $("#analysis-kind").value === "score" ? "Analyze score" : "Transcribe performance";
-          if (state.analysisJob?.stage === "completed" || state.analysisJob?.stage === "failed" || state.analysisJob?.stage === "cancelled") setAnalysisProgress(null);
+          resetAnalysisRunButton();
+          setAnalysisProgress(null);
         }
       }
       async function searchCatalog() {
@@ -4962,7 +5116,8 @@
           else if (name === "song-cancel") cancelSongJob();
           else if (name === "open-song-workspace") { if (state.currentId) state.songProjectId = state.currentId; setView("songs"); }
           else if (name === "open-analysis" || name === "open-audio-analysis" || name === "open-video-analysis") {
-            $("#analysis-error").textContent = "";
+            // Keep the expired-job message while its Retry button is showing.
+            if ($("#analysis-retry")?.hidden !== false) $("#analysis-error").textContent = "";
             if (name !== "open-analysis") {
               $("#analysis-kind").value = name === "open-video-analysis" ? "video" : "audio";
               $("#analysis-kind").dispatchEvent(new Event("change", { bubbles: true }));
@@ -4970,8 +5125,9 @@
             openDialog("analysis-dialog");
             $("#analysis-auto-detect")?.dispatchEvent(new Event("change", { bubbles: true }));
             checkBackend();
+            resumeAnalysisJob();
           } else if (name === "open-result-analysis") {
-            $("#analysis-error").textContent = "";
+            if ($("#analysis-retry")?.hidden !== false) $("#analysis-error").textContent = "";
             $("#analysis-kind").value = action.dataset.resultKind === "audio" ? "audio" : "score";
             $("#analysis-kind").dispatchEvent(new Event("change", { bubbles: true }));
             openDialog("analysis-dialog");
@@ -4986,6 +5142,7 @@
           else if (name === "hide-review") { state.reviewHidden = true; render(); }
           else if (name === "show-review") { state.reviewHidden = false; render(); }
           else if (name === "cancel-analysis") cancelAnalysisJob();
+          else if (name === "retry-analysis") retryAnalysisJob();
           else if (name === "close-dialog") closeDialogs();
           else if (name === "cancel-delete") { state.pendingDeleteId = null; closeDialogs(); }
           else if (name === "confirm-delete") confirmDeleteProject();
@@ -5309,7 +5466,7 @@
       ensureExternalPianoBridge();
       render();
       checkBackend();
-      restoreCloudAccount();
+      restoreCloudAccount().finally(() => { resumeAnalysisJob(); });
       window.addEventListener("focus", () => {
         if (state.cloud.ready) syncCloudLibrary().catch(error => showToast(`Cloud sync failed: ${error.message}`));
       });

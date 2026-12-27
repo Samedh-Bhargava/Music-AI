@@ -306,6 +306,8 @@ class JobApiTests(unittest.TestCase):
         with TestClient(app) as client:
             response = client.get("/api/jobs/does-not-exist")
         self.assertEqual(response.status_code, 404)
+        # The browser matches this text to show the Retry state after a restart.
+        self.assertEqual(response.json()["detail"], "That job was not found. It may have expired.")
 
     def test_upload_over_limit_is_rejected_early(self):
         with patch.dict(os.environ, {"SONORA_MAX_UPLOAD_MB": "1"}):

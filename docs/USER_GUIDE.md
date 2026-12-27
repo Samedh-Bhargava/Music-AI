@@ -120,10 +120,10 @@ The heading is **Analyze a page or recording**. The dialog has four steps listed
 - **Choose your file**: tabs **Score**, **Audio**, and **Video** change the file picker. Click **Browse** to pick a file. Score accepts images (PNG, JPG, TIF, BMP), PDF, and MusicXML/XML. A MusicXML or XML file is read in your browser and does not use the server. Audio accepts WAV, MP3, M4A, FLAC, OGG, AIFF, and AIF. Video accepts MP4, MOV, M4V, MKV, WebM, and AVI.
 - **Input and timing**: choose **Input type**, **Instrument** (Auto-detect, Piano, Guitar, Violin, Flute, Other), **Tempo · BPM**, and **Time signature**. Tick **Auto-detect tempo and meter** to let Sonora estimate them. This is best for audio and video.
 - The main button says **Analyze score** for a score file and **Transcribe performance** for audio or video.
-- While the job runs, a progress bar shows the stage, percent, queue position, and time estimate. **Cancel** stops the job.
+- While the job runs, a progress bar shows the stage, percent, queue position, and time estimate. **Cancel** stops the job, and it still works after a reload.
 - A blue sign-in notice appears here when the server requires an account and you are not signed in.
 
-Known rough edge: the progress line says you can close the page while Sonora works. In this build you should keep the dialog open until the score appears. If you close or reload the page, the browser stops checking the job and the new score is not added to your library. After a server restart, the old job is gone and you see "That job was not found. It may have expired."
+You can close the dialog or close the page while a job runs. When you come back, or when you open **Analyze** again, Sonora checks the saved job. If it is still running, the progress bar returns. If it finished, the score is added to your library once. If the server restarted and no longer has the job, you see "That job was not found. It may have expired." with a **Retry** button. Click **Retry** to choose the file again.
 
 ### Studio
 
@@ -444,5 +444,5 @@ The Docker image already includes Audiveris, Basic Pitch, ffmpeg, ffprobe, Tesse
 - **The Docker image has not been built or run here.** The first real build happens on your host.
 - **Offline sync is not built.** Saved scores stay in the browser and load without internet. Sync with other devices uses the Supabase account library. New AI analysis always needs the server.
 - **The Discover screen is not linked in this build** (see section 4).
-- **Jobs are not resumed after a page reload or a server restart.** Keep the Analyze dialog open until the job ends.
+- **A job is lost after a server restart.** A page reload resumes the job. After a server restart, the Analyze dialog shows "That job was not found. It may have expired." with a **Retry** button, and you choose the file again.
 - **Built-in playback has Play, Stop, and Restart only.** Pause and Resume exist on the External Piano card, not on the built-in sound player.

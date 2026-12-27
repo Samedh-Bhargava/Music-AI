@@ -75,8 +75,11 @@ test("app.js keeps health public, sends the session token, and marks 401 as sign
   assert.match(source, /authHelpers\(\)\.signInNotice\(state\.apiHealth, state\.cloud\)/);
 });
 
-test("service worker cache includes the auth helper and a bumped version", () => {
+test("service worker cache includes the helpers and a bumped version", () => {
   const sw = fs.readFileSync(path.join(__dirname, "..", "sw.js"), "utf8");
-  assert.match(sw, /sonora-shell-v25/);
+  const version = /sonora-shell-v(\d+)/.exec(sw);
+  assert.ok(version, "sw.js must name the shell cache version");
+  assert.ok(Number(version[1]) >= 26, "bump the shell cache version when static files change");
   assert.match(sw, /"\/static\/auth-state\.js"/);
+  assert.match(sw, /"\/static\/job-store\.js"/);
 });

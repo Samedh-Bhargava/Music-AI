@@ -1,5 +1,26 @@
 # Changelog
 
+## Desktop 1.2.7 - Analyze jobs resume after reload, and progress text is true (2026-12-27)
+
+- FIX-2 from `docs/BRAINSTORM_UI_AND_ACCURACY.md`. The Analyze dialog saves
+  the job id, kind, and start time in `localStorage` under
+  `sonora.analysis-job.v1` (new pure helper `static/job-store.js`). On load
+  and whenever the Analyze dialog opens, Sonora asks the server about the
+  saved job: a running job shows its progress again, a finished job adds the
+  score to the library once, and a failed or cancelled job clears the record.
+- The saved project carries the job id in `source.jobId`, so a reload cannot
+  add the same result twice. If the server restarted or the job expired, the
+  dialog shows "That job was not found. It may have expired." with a Retry
+  button that opens the file picker again. Cancel still works after a reload.
+- Progress text now matches the behavior: "You can close this page. Sonora
+  resumes the job when you come back, unless the server restarts." The old
+  queue line and upload line no longer use an em dash. The Analyze dialog note
+  says the same thing.
+- Service worker cache is `sonora-shell-v26` and lists `/static/job-store.js`.
+  `static/test-job-store.js` (10 tests) covers record round trips, stale
+  records, terminal stages, the progress wording, and the exact missing-job
+  message shared with `server/test_phase1.py`.
+
 ## Desktop 1.2.6 — Cloud-ready server: PORT binding, sign-in state, and deploy guide (2026-12-26)
 
 - Part 3 cloud readiness. The same Python process serves the website
