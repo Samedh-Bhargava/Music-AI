@@ -121,7 +121,7 @@
   function addPart(project, overrides = {}) {
     const parts = ensureProjectParts(project);
     const id = overrides.id && !parts.some(part => part.id === overrides.id) ? String(overrides.id) : nextPartId(parts);
-    const instrument = pickInstrument(overrides.instrument, "Piano");
+    const instrument = pickInstrument(overrides.instrument, pickInstrument(project?.instrument, "Piano"));
     const part = {
       id,
       name: String(overrides.name || `Part ${parts.length + 1}`).slice(0, 100),

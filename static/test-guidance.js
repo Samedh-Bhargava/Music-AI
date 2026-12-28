@@ -119,6 +119,29 @@ test("next-up strip marks the current step and fades later steps in order", () =
   assert.ok(items.slice(1).every(item => item.current === false));
 });
 
+test("next-up uses each step's own part instrument when instruments mix", () => {
+  const steps = [
+    { midis: [60], pitches: ["C4"], notes: [{ id: "a", pitch: "C4", duration: 1, hand: "R", finger: 1, part: "P1" }] },
+    { midis: [96], pitches: ["C7"], notes: [{ id: "b", pitch: "C7", duration: 1, hand: "R", part: "P2" }] }
+  ];
+  const kinds = { P1: "Piano", P2: "Flute" };
+  const mixed = nextUp("Piano", steps, 0, { count: 2, instrumentForStep: step => kinds[step.notes[0].part] });
+  assert.match(mixed[0].detail, /RH f1/);
+  assert.match(mixed[1].detail, /L1 L2 L3 \| R1 \+ G#/);
+  assert.doesNotMatch(mixed[1].detail, /RH f/);
+  const single = nextUp("Piano", steps, 0, { count: 2 });
+  assert.match(single[1].detail, /RH f\d/);
+});
+
+test("guidance passes the step instrument to the target diagram so mixed parts get the right chart", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const app = fs.readFileSync(path.join(__dirname, "app.js"), "utf8");
+  assert.match(app, /renderTargetDiagram\(project, info, \{ \.\.\.options, heldOver, tempo: tempoForHeld, kind \}\)/);
+  const guide = fs.readFileSync(path.join(__dirname, "guidance.js"), "utf8");
+  assert.match(guide, /options\.instrumentForStep/);
+});
+
 test("order numbers group chord tones and number notes in playing order", () => {
   const map = orderNumbers([
     { id: "c", pitch: "G4", measure: 1, beat: 0 },

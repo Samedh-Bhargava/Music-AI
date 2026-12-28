@@ -24,6 +24,9 @@
   ];
 
   const RANGES = { Piano: [21, 108], Guitar: [40, 88], Violin: [55, 103], Flute: [60, 96], Other: [0, 127] };
+  // Instruments the analysis dialog and song upload accept. Auto lets the
+  // detector pick; Other keeps the full MIDI range.
+  const ANALYSIS_INSTRUMENTS = ["Auto", "Piano", "Guitar", "Violin", "Flute", "Other"];
   const CHORD_INTERVALS = {
     "": [0, 4, 7], maj: [0, 4, 7], major: [0, 4, 7],
     m: [0, 3, 7], min: [0, 3, 7], minor: [0, 3, 7],
@@ -56,7 +59,16 @@
     84: ["L1", "Eb"],
     85: ["Eb"],
     86: ["T", "L2", "L3", "R1", "R2", "R3"],
-    87: ["T", "L2", "L3", "R1", "R2", "R3", "Eb"]
+    87: ["T", "L1", "L2", "L3", "G#", "R1", "R2", "R3", "Eb"],
+    88: ["T", "L1", "L2", "R1", "R2", "Eb"],
+    89: ["T", "L1", "L3", "R1", "Eb"],
+    90: ["T", "L1", "L3", "R3", "Eb"],
+    91: ["L1", "L2", "L3", "Eb"],
+    92: ["L2", "L3", "G#", "Eb"],
+    93: ["T", "L2", "R1", "Eb"],
+    94: ["T", "R1"],
+    95: ["T", "L1", "L3"],
+    96: ["L1", "L2", "L3", "G#", "R1"]
   };
   const FLUTE_KEYS = ["T", "L1", "L2", "L3", "G#", "R1", "R2", "R3", "Eb", "C", "C#"];
   // Common open-position shapes for standard tuning with no capo. Other
@@ -117,7 +129,7 @@
   function guitarNotePosition(midi, options = {}) {
     const value = Math.round(Number(midi));
     if (!Number.isFinite(value) || value < 0 || value > 127) return null;
-    const maxFret = Number.isFinite(Number(options.maxFret)) ? Number(options.maxFret) : 19;
+    const maxFret = Number.isFinite(Number(options.maxFret)) ? Number(options.maxFret) : 24;
     const openMidis = guitarOpenMidis(options.tuning, options.capo);
     let best = null;
     openMidis.forEach((openMidi, index) => {
@@ -446,6 +458,7 @@
     GUITAR_TUNINGS,
     VIOLIN_STRINGS,
     RANGES,
+    ANALYSIS_INSTRUMENTS,
     FLUTE_KEYS,
     midiFromPitch,
     pitchFromMidi,

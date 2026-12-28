@@ -651,7 +651,8 @@
     const count = Math.max(1, Math.round(Number(options.count) || 6));
     const result = [];
     for (let index = start; index < Math.min(list.length, start + count); index++) {
-      const info = describeStep(instrument, list[index], { ...options, stepIndex: index });
+      const kind = typeof options.instrumentForStep === "function" ? (options.instrumentForStep(list[index]) || instrument) : instrument;
+      const info = describeStep(kind, list[index], { ...options, stepIndex: index });
       const offset = index - start;
       const hints = [...new Set(info.items.map(item => item.short).filter(Boolean))];
       const moves = [...new Set(info.items.map(item => item.moveText).filter(Boolean))];

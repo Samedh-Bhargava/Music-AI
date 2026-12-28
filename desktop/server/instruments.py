@@ -301,7 +301,7 @@ def detect_instrument(events: Iterable[Any]) -> dict[str, Any]:
 def resolve_instrument(requested: str | None, detection: dict[str, Any] | None) -> str:
     """Use the requested instrument, or the detected one when requested is Auto."""
     value = str(requested or "").strip()
-    if value.casefold() in {"", "auto", "auto-detect", "detect"}:
+    if is_auto_instrument(value):
         guess = (detection or {}).get("leadInstrument") or (detection or {}).get("instrument") or "Piano"
         return guess if guess in INSTRUMENTS else "Piano"
     if value in ANALYSIS_INSTRUMENTS and value != "Auto":
@@ -340,12 +340,16 @@ def transcription_settings(instrument: str | None) -> dict[str, Any]:
     return dict(TRANSCRIPTION_SETTINGS["Other"])
 
 
+def is_auto_instrument(requested: str | None) -> bool:
+    """True when the caller let Sonora pick the instrument."""
+    return str(requested or "").strip().casefold() in _AUTO_INSTRUMENT_NAMES
+
+
 def predict_settings_for(requested: str | None) -> dict[str, Any]:
     """Pick inference thresholds before the final instrument is known."""
-    value = str(requested or "").strip()
-    if value.casefold() in _AUTO_INSTRUMENT_NAMES:
+    if is_auto_instrument(requested):
         return dict(TRANSCRIPTION_SETTINGS["Piano"])
-    return transcription_settings(value)
+    return transcription_settings(requested)
 
 
 def note_in_range(instrument: str | None, midi_pitch: int) -> bool:
@@ -359,6 +363,7 @@ __all__ = [
     "PLAYBACK_SOUNDS",
     "TRANSCRIPTION_SETTINGS",
     "detect_instrument",
+    "is_auto_instrument",
     "note_in_range",
     "playback_sound_for",
     "predict_settings_for",
