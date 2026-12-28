@@ -37,6 +37,7 @@ try:
         ANALYSIS_INSTRUMENTS,
         PLAYBACK_SOUNDS,
         detect_instrument,
+        is_auto_instrument,
         playback_sound_for,
         predict_settings_for,
         resolve_instrument,
@@ -67,6 +68,7 @@ except ImportError:  # Running as a script (desktop bundle or `python server/mai
         ANALYSIS_INSTRUMENTS,
         PLAYBACK_SOUNDS,
         detect_instrument,
+        is_auto_instrument,
         playback_sound_for,
         predict_settings_for,
         resolve_instrument,
@@ -182,6 +184,26 @@ def _midi_pitch(step: str, alter: float, octave: str) -> tuple[str, int] | None:
     return pitch, midi
 
 
+def _instrument_from_part_name(name: str) -> str | None:
+    """Match a MusicXML part name such as "Violin I" or "Acoustic Guitar" to a part instrument."""
+    tokens = [token for token in re.split(r"[^a-z]+", str(name or "").casefold()) if token]
+    for instrument in ("Piano", "Guitar", "Violin", "Flute"):
+        if instrument.casefold() in tokens:
+            return instrument
+    return None
+
+
+def _sounding_pitch(pitch: str, written_midi: int, semitones: int, key: str) -> str:
+    """Move a written MusicXML pitch by a part transpose (for example guitar -12)."""
+    sounding_midi = written_midi + semitones
+    if not 0 <= sounding_midi <= 127:
+        return pitch
+    match = re.fullmatch(r"([A-G](?:bb|##|b|#)?)(-?\d+)", pitch)
+    if semitones % 12 == 0 and match:
+        return f"{match.group(1)}{int(match.group(2)) + semitones // 12}"
+    return spell_midi_pitch(sounding_midi, key)
+
+
 def _extract_musicxml(data: bytes) -> bytes:
     if data.lstrip().startswith(b"<"):
         return data
@@ -221,15 +243,17 @@ def parse_musicxml(data: bytes, fallback_title: str, *, dedupe_omr_notes: bool =
     part_id = first_part.attrib.get("id", "")
     part_list = next((element for element in list(root) if _local_name(element.tag) == "part-list"), None)
     part_name = ""
+    part_metadata = []
     if part_list is not None:
         for score_part in list(part_list):
-            if score_part.attrib.get("id") == part_id:
-                part_name = _text(score_part, "part-name")
-                break
-    instrument = next(
-        (name for name in ("Piano", "Guitar", "Violin", "Flute") if name.casefold() == part_name.casefold()),
-        "Piano",
-    )
+            metadata = {
+                "id": score_part.attrib.get("id", ""),
+                "name": _text(score_part, "part-name"),
+            }
+            part_metadata.append(metadata)
+            if metadata["id"] == part_id:
+                part_name = metadata["name"]
+    instrument = _instrument_from_part_name(part_name) or "Piano"
     work = next((element for element in list(root) if _local_name(element.tag) == "work"), None)
     title = _text(work, "work-title") or _text(root, "movement-title") or fallback_title[:100]
     identification = next((element for element in list(root) if _local_name(element.tag) == "identification"), None)
@@ -251,17 +275,23 @@ def parse_musicxml(data: bytes, fallback_title: str, *, dedupe_omr_notes: bool =
     meters: list[dict[str, Any]] = []
     keys: list[dict[str, Any]] = []
     highest_exported_measure = 0
-    part_metadata = []
-    if part_list is not None:
-        for score_part in list(part_list):
-            part_metadata.append({
-                "id": score_part.attrib.get("id", ""),
-                "name": _text(score_part, "part-name"),
-            })
+    known_part_ids = {meta["id"] for meta in part_metadata}
+    for part in parts:
+        identifier = part.attrib.get("id", "")
+        if identifier not in known_part_ids:
+            part_metadata.append({"id": identifier, "name": ""})
+            known_part_ids.add(identifier)
+    # Each part keeps its own instrument. A single unnamed or unknown part
+    # stays Piano, while an unknown part in an ensemble becomes Other.
+    part_instruments: dict[str, str] = {}
+    for meta in part_metadata:
+        matched = _instrument_from_part_name(meta["name"])
+        part_instruments[meta["id"]] = matched or ("Piano" if len(parts) == 1 else "Other")
     # A score-partwise file can contain many instrument parts. Reading only the
     # first part silently discarded every other instrument in ensemble scores.
     for part_index, part in enumerate(parts):
       part_divisions = divisions
+      part_transpose = 0
       measures = [element for element in list(part) if _local_name(element.tag) == "measure"]
       for measure_index, measure in enumerate(measures, start=1):
         raw_number = measure.attrib.get("number", "")
@@ -288,6 +318,11 @@ def parse_musicxml(data: bytes, fallback_title: str, *, dedupe_omr_notes: bool =
                         "beat": round(cursor, 4),
                         "meter": f"{numerator}/{denominator}",
                     })
+                transpose_node = _child(item, "transpose")
+                if transpose_node is not None:
+                    chromatic = _float(_text(transpose_node, "chromatic"), 0.0)
+                    octave_change = _float(_text(transpose_node, "octave-change"), 0.0)
+                    part_transpose = int(round(chromatic + 12.0 * octave_change))
             elif kind == "direction":
                 per_minute = _child(item, "per-minute")
                 if per_minute is not None and part_index == 0:
@@ -340,7 +375,9 @@ def parse_musicxml(data: bytes, fallback_title: str, *, dedupe_omr_notes: bool =
                         previous_note_start = cursor
                         cursor += duration
                     continue
-                pitch, _ = parsed_pitch
+                pitch, written_midi = parsed_pitch
+                if part_transpose:
+                    pitch = _sounding_pitch(pitch, written_midi, part_transpose, key)
                 staff = "L" if _text(item, "staff") == "2" else "R"
                 staff_number = _text(item, "staff", "1") or "1"
                 voice = _text(item, "voice", "1") or "1"
@@ -542,19 +579,33 @@ def parse_musicxml(data: bytes, fallback_title: str, *, dedupe_omr_notes: bool =
             cleaned_notes.append(note)
         notes = cleaned_notes
 
-    if instrument == "Piano":
-        hand_result = assign_hands(notes)
-        hand_notes = apply_hand_assignments(notes, hand_result)
-        for hand_assignment, note in zip(hand_result["assignments"], hand_notes):
-            if hand_assignment.get("hand"):
-                note["hand"] = hand_assignment["hand"]
-        fingering_result = recommend_fingering(hand_notes, respect_existing=True)
-        final_notes = apply_fingering(hand_notes, fingering_result)
-    else:
-        final_notes = apply_instrument_fingering(notes, instrument)
-        for note in final_notes:
-            note["hand"] = "R"
-            note["staffNumber"] = "1"
+    grouped_indices: dict[str, list[int]] = {}
+    for index, note in enumerate(notes):
+        grouped_indices.setdefault(str(note.get("part") or ""), []).append(index)
+    ordered_notes: list[dict[str, Any] | None] = [None] * len(notes)
+    for part_key, indices in grouped_indices.items():
+        part_notes = [notes[index] for index in indices]
+        part_instrument = part_instruments.get(part_key, instrument)
+        if part_instrument == "Piano":
+            hand_result = assign_hands(part_notes)
+            hand_notes = apply_hand_assignments(part_notes, hand_result)
+            for hand_assignment, note in zip(hand_result["assignments"], hand_notes):
+                if hand_assignment.get("hand"):
+                    note["hand"] = hand_assignment["hand"]
+            fingering_result = recommend_fingering(hand_notes, respect_existing=True)
+            processed_notes = apply_fingering(hand_notes, fingering_result)
+        else:
+            processed_notes = apply_instrument_fingering(part_notes, part_instrument)
+            for note in processed_notes:
+                note["hand"] = "R"
+                note["staffNumber"] = "1"
+        for index, note in zip(indices, processed_notes):
+            ordered_notes[index] = note
+    final_notes = [note for note in ordered_notes if note is not None]
+    for meta in part_metadata:
+        part_instrument = part_instruments.get(meta["id"], instrument)
+        meta["instrument"] = part_instrument
+        meta["sound"] = playback_sound_for(part_instrument)
     score: dict[str, Any] = {
         "schemaVersion": 2,
         "title": title[:100] or "Recognized score",
@@ -944,10 +995,6 @@ def transcribe_audio(
     if not events:
         raise ValueError("No musical notes were detected. This may not be a music recording; try a clear recording with a prominent instrument.")
 
-    event_dicts = [
-        {"start": float(start), "end": float(end)}
-        for start, end, _midi_pitch, _velocity, _bends in events
-    ]
     detection = detect_instrument([
         {"start": float(start), "end": float(end), "pitch": int(midi_pitch)}
         for start, end, midi_pitch, _velocity, _bends in events
@@ -959,12 +1006,29 @@ def transcribe_audio(
         event for event in events
         if settings["minMidi"] <= int(event[2]) <= settings["maxMidi"]
     ]
+    auto_range_fallback = False
+    auto_guess_name = ""
+    auto_guess_range = ""
     if not in_range_events:
-        raise ValueError(
-            f"No notes were detected inside the {resolved_instrument} range ({settings['rangeLabel']}). "
-            "Choose Auto or Other if the recording uses a different instrument."
-        )
+        if is_auto_instrument(instrument):
+            # Auto-detect guessed an instrument whose range holds no note.
+            # Keep the recording as Other instead of rejecting the user's Auto choice.
+            auto_range_fallback = True
+            auto_guess_name = resolved_instrument
+            auto_guess_range = settings["rangeLabel"]
+            resolved_instrument = "Other"
+            settings = transcription_settings("Other")
+            in_range_events = list(events)
+        else:
+            raise ValueError(
+                f"No notes were detected inside the {resolved_instrument} range ({settings['rangeLabel']}). "
+                "Choose Auto or Other if the recording uses a different instrument."
+            )
     events = in_range_events
+    event_dicts = [
+        {"start": float(start), "end": float(end)}
+        for start, end, _midi_pitch, _velocity, _bends in events
+    ]
 
     # Auto-detect tempo and meter when the caller did not supply them.
     detected_tempo = tempo
@@ -1116,6 +1180,11 @@ def transcribe_audio(
         "measureCount": max(highest_note_measure, duration_measure_count),
         "notes": final_notes,
         "reviewFlags": (
+            [
+                f"Auto-detect first guessed {auto_guess_name}, but no note fit the {auto_guess_name} range ({auto_guess_range}). "
+                "The score was kept as Other with the full range. Pick the instrument if you know it."
+            ] if auto_range_fallback else []
+        ) + (
             ["Key estimate is uncertain; verify the key and enharmonic spelling."]
             if key_confidence < 0.25 else []
         ) + (

@@ -1,5 +1,24 @@
 # Changelog
 
+## Desktop 1.2.12 - Non-piano instrument paths: range, fingering, parts, and guidance (2026-12-28)
+
+- Final audit of every non-piano instrument path (Guitar, Violin, Flute, Other, and Auto-detect). Real defects fixed; no redesign.
+- MusicXML import (`parse_musicxml`): reads `<transpose>` from each part. A guitar part written an octave higher now loads at sounding pitch (written C4 becomes C3, string 5 fret 3). Each part keeps its own instrument from its part name (for example "Violin I", "Acoustic Guitar"): piano parts get hand and finger assignment, guitar, violin, and flute parts get their own fingering, and an unknown extra part becomes Other. Score `parts` metadata now includes `instrument` and `sound`.
+- Guitar: top note E6 (MIDI 88) now gets string 1 fret 24 instead of "Outside the guitar range". The default max fret is 24 in `server/instrument_fingering.py` and `static/instruments.js`.
+- Flute: high-register fingerings D6 to C7 (MIDI 86 to 96) no longer reuse the low octave shape. C7 is L1 L2 L3 | R1 + G# (thumb off, no Eb key); G6 and G#6 are thumb off; Eb6 uses the Eb5 shape; D6, E6, F6, F#6, A6, Bb6, and B6 use the overblown keys. Fixed in both `static/instruments.js` and `server/instrument_fingering.py`.
+- Audio transcription (`transcribe_audio`): tempo and meter estimation now uses only the in-range events. When Auto-detect guesses an instrument whose range holds no note, the score is kept as Other with a review flag instead of failing the user's Auto choice. An explicit instrument still stops with the range message.
+- Songs upload instrument list now matches the analysis instruments: Auto-detect, Piano, Guitar, Violin, Flute, and Other (full range). Synth stays a playback sound only.
+- Per-part instrument in the browser: review reasons, the Every note table, the score checks, the Note guide, Next up, the guitar held-over line, the target diagram, and practice charts now use each note's own part instrument, so a flute part in a violin score gets flute keys and flute guidance, not violin or piano text. The fingering column heading is "Fingering" when parts mix instruments.
+- A new part defaults to the score instrument (not always Piano). The Instrument guess menu includes Other, so an Other score shows Other as selected.
+- Editing pitch or part on a note, transposing, changing the score instrument, and changing the guitar tuning or capo now re-annotate only the affected notes with their part instrument. Capo shifts guitar notes (E6 becomes string 1 fret 22 at capo 2).
+- Practice charts: the guitar fretboard covers frets 0 to 24 and scrolls sideways; the violin fingerboard extends to the highest needed position (up to 27 semitones above the open E string) with dots for higher positions outside the suggested fingering. Both auto-scroll the current target into view. Practice note preview and the coach "Hear target" button use the note's part sound.
+- Studio fix found in the browser check: `reviewedNotes` passed the project sorter to `SonoraReview.flaggedNotes`, which calls the sorter with a note array. That crashed the Studio render for every score in 1.2.11. It now passes a note-list sorter, with a regression test.
+- Analyze tips: Violin range text corrected from G3–E7 to G3–G7.
+- Tests: JS 151/151 (`npm test`), Python 167 OK (3 skipped), eval 14 OK. New tests cover guitar E6, flute high register, MusicXML transpose, MusicXML ensemble parts, Auto range fallback, tempo event filtering, per-part review reasons, capo range label, mixed next-up, part default instrument, the Studio review sorter, and the per-step target diagram.
+- Browser checks (headless Chromium through the preview proxy, server on port 3000): guitar, violin plus flute duet, and flute scores. Checked the Analysis review panel and confidence card (not viewed before in 1.2.11), note table, Instrument guess, guitar TAB and guitar workspace, study focus on E6 and G7 with auto-scroll, coach step 4 E6 with the fretboard target visible, held-over line "A2 (S5 f0)", mixed flute step C7 with the flute chart and key diagram, pitch edit on a guitar note (C4 to D4 gives S2 f3), capo change (D4 gives S2 f1, E6 gives S1 f22), and the Songs instrument list.
+- Not fixed: the notation preview still draws a grand staff (treble and bass) for every score; the interactive violin fingerboard shows dots for higher positions where the suggested fingering is on another string; `detect_instrument` still returns a guess without an "unclear" state (ACC-8). External Piano stays piano only.
+- Desktop version 1.2.12. Service worker cache is `sonora-shell-v30`. Desktop files synced with `node desktop/build/sync_web.js`.
+
 ## Desktop 1.2.11 - Flag reasons, one review threshold, plain-word confidence (2026-12-27)
 
 - ACC-5 first half from `docs/BRAINSTORM_UI_AND_ACCURACY.md`. Every flagged

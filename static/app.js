@@ -1836,11 +1836,13 @@
       function analyses(project) {
         const issues = [];
         const bar = beatsInBar(project);
-        const range = SonoraInstruments.rangeFor(project.instrument, guitarOptions());
+        const options = guitarOptions();
         for (const note of project.notes) {
           const midi = noteMidi(note.pitch);
+          const instrument = noteInstrument(project, note);
+          const range = SonoraInstruments.rangeFor(instrument, options);
           if (note.beat + note.duration > bar + .001) issues.push({ kind: "error", text: `${note.pitch} in measure ${note.measure} extends past the ${project.meter} bar. Move it or shorten its duration.` });
-          if (midi != null && (midi < range[0] || midi > range[1])) issues.push({ kind: "warn", text: `${note.pitch} is outside the usual ${project.instrument.toLowerCase()} range.` });
+          if (midi != null && (midi < range[0] || midi > range[1])) issues.push({ kind: "warn", text: `${note.pitch} is outside the usual ${instrument.toLowerCase()} range.` });
         }
         const seen = new Set();
         const uniqueIssues = issues.filter(issue => {
@@ -1885,14 +1887,17 @@
         const start = state.notePage * NOTES_PER_PAGE;
         const scoreParts = SonoraParts.ensureProjectParts(project);
         const defaultPartId = scoreParts[0].id;
-        const nonPianoNotes = !["Piano", "Other"].includes(project.instrument);
-        const fingeringHeading = project.instrument === "Guitar" ? "String / fret" : project.instrument === "Violin" ? "String / finger" : project.instrument === "Flute" ? "Fingering" : "Finger";
+        const partInstruments = new Set(scoreParts.map(part => part.instrument));
+        const mixedInstruments = partInstruments.size > 1;
+        const fingeringHeading = mixedInstruments ? "Fingering" : project.instrument === "Guitar" ? "String / fret" : project.instrument === "Violin" ? "String / finger" : project.instrument === "Flute" ? "Fingering" : "Finger";
         const rows = notes.slice(start, start + NOTES_PER_PAGE).map((note, index) => {
           const rowNumber = start + index + 1;
-          const noteInfo = nonPianoNotes ? SonoraInstruments.instrumentNoteInfo(project.instrument, note, guitarOptions()) : null;
+          const noteKind = noteInstrument(project, note);
+          const nonPianoNotes = !["Piano", "Other"].includes(noteKind);
+          const noteInfo = nonPianoNotes ? SonoraInstruments.instrumentNoteInfo(noteKind, note, guitarOptions()) : null;
           const partCell = `<select aria-label="Part, note ${rowNumber}" data-note-field="part" data-note-id="${esc(note.id)}">${scoreParts.map(part => `<option value="${esc(part.id)}" ${String(note.part || defaultPartId) === part.id ? "selected" : ""}>${esc(part.id)} · ${esc(part.name)}</option>`).join("")}</select>`;
           const handCell = nonPianoNotes ? `<span class="row-number" title="Hand split is for piano only">—</span>` : `<select aria-label="Hand, note ${rowNumber}" data-note-field="hand" data-note-id="${esc(note.id)}"><option value="R" ${note.hand === "R" ? "selected" : ""}>RH</option><option value="L" ${note.hand === "L" ? "selected" : ""}>LH</option></select>`;
-          const shortFinger = !nonPianoNotes ? "" : project.instrument === "Guitar" ? `S${noteInfo.string || "–"} f${noteInfo.fret ?? "–"}` : project.instrument === "Violin" ? `${noteInfo.string || "–"} ${noteInfo.finger === "" ? "–" : noteInfo.finger === 0 ? "open" : `f${noteInfo.finger}`}` : noteInfo.label;
+          const shortFinger = !nonPianoNotes ? "" : noteKind === "Guitar" ? `S${noteInfo.string || "–"} f${noteInfo.fret ?? "–"}` : noteKind === "Violin" ? `${noteInfo.string || "–"} ${noteInfo.finger === "" ? "–" : noteInfo.finger === 0 ? "open" : `f${noteInfo.finger}`}` : noteInfo.label;
           const fingerCell = nonPianoNotes ? `<span class="finger-cell" title="${esc(noteInfo.label)}">${esc(shortFinger)}</span>` : `<input aria-label="Fingering, note ${rowNumber}" title="Suggested fingering (1–5)" type="number" min="1" max="5" step="1" data-note-field="finger" data-note-id="${esc(note.id)}" value="${esc(note.finger)}" placeholder="–">`;
           return `<tr data-note-row="${esc(note.id)}" class="${[(reviewedReasons.get(note.id) || []).length ? "is-uncertain" : "", state.selectedNoteIds.has(note.id) ? "is-selected" : ""].filter(Boolean).join(" ")}"><td><span class="row-number">${rowNumber}</span></td><td><input aria-label="Pitch, note ${rowNumber}" type="text" list="pitch-list" data-note-field="pitch" data-note-id="${esc(note.id)}" value="${esc(note.pitch)}"></td><td><input aria-label="Measure, note ${rowNumber}" type="number" min="1" step="1" data-note-field="measure" data-note-id="${esc(note.id)}" value="${note.measure}"></td><td><input aria-label="Beat, note ${rowNumber}" type="number" min="1" step="0.0625" data-note-field="beat" data-note-id="${esc(note.id)}" value="${beatLabel(note.beat)}"></td><td><input aria-label="Duration, note ${rowNumber}" type="number" min="0.0625" step="0.0625" data-note-field="duration" data-note-id="${esc(note.id)}" value="${esc(note.duration)}"></td><td><select aria-label="Articulation, note ${rowNumber}" title="How this note is played" data-note-field="articulation" data-note-id="${esc(note.id)}"><option value="" ${!(note.articulations||[]).length && !note.fermata ? "selected" : ""}>Legato</option><option value="staccato" ${note.articulations?.includes("staccato") ? "selected" : ""}>Staccato</option><option value="accent" ${note.articulations?.includes("accent") ? "selected" : ""}>Accent</option><option value="tenuto" ${note.articulations?.includes("tenuto") ? "selected" : ""}>Tenuto (hold)</option><option value="marcato" ${note.articulations?.includes("marcato") ? "selected" : ""}>Marcato</option><option value="fermata" ${note.fermata ? "selected" : ""}>Fermata</option></select><span class="how-to-play">${esc(SonoraNotation.articulationSummary(note))}</span></td><td><select aria-label="Connect note ${rowNumber}" title="Hold this note into the next, or connect a phrase" data-note-field="connection" data-note-id="${esc(note.id)}"><option value="" ${!(note.ties || []).length && !note.slurStart && !note.slurStop ? "selected" : ""}>None</option><option value="tie-start" ${note.ties?.includes("start") ? "selected" : ""}>Hold → next</option><option value="tie-stop" ${note.ties?.includes("stop") ? "selected" : ""}>← Held from prev</option><option value="slur-start" ${note.slurStart ? "selected" : ""}>Slur start</option><option value="slur-stop" ${note.slurStop ? "selected" : ""}>Slur end</option></select></td><td><select aria-label="Ornament, note ${rowNumber}" data-note-field="ornament" data-note-id="${esc(note.id)}"><option value="">None</option><option value="acciaccatura" ${note.ornament === "acciaccatura" ? "selected" : ""}>Acciaccatura</option><option value="appoggiatura" ${note.ornament === "appoggiatura" ? "selected" : ""}>Appoggiatura</option><option value="mordent" ${note.ornament === "mordent" ? "selected" : ""}>Mordent</option><option value="turn" ${note.ornament === "turn" ? "selected" : ""}>Turn</option><option value="trill" ${note.ornament === "trill" ? "selected" : ""}>Trill</option></select></td><td>${partCell}</td><td>${handCell}</td><td>${fingerCell}</td><td><select aria-label="Dynamic, note ${rowNumber}" data-note-field="dynamic" data-note-id="${esc(note.id)}">${DYNAMICS.map(dynamic => `<option value="${dynamic}" ${note.dynamic === dynamic ? "selected" : ""}>${dynamic}</option>`).join("")}</select></td><td><span class="row-number" title="${note.confidence == null ? "No model activation score" : "Model activation; not a calibrated probability"}">${note.confidence == null ? "—" : `${Math.round(note.confidence * 100)}%`}</span>${(reviewedReasons.get(note.id) || []).length ? `<span class="note-reason">${esc(reviewedReasons.get(note.id).join("; "))}</span>` : ""}</td><td><button class="delete-row" type="button" data-action="delete-note" data-note-id="${esc(note.id)}" aria-label="Delete ${esc(note.pitch)}">×</button></td></tr>`;
         }).join("");
@@ -1907,13 +1912,20 @@
         return `<div class="page-head"><div><div class="eyebrow">Sonora music workspace</div><h1>${title}</h1><p class="subtitle">${description}</p></div>${actions}</div>`;
       }
       function reviewedNotes(project) {
+        const options = guitarOptions();
         return SonoraReview.flaggedNotes(project, {
-          instrument: project.instrument,
-          range: SonoraInstruments.rangeFor(project.instrument, guitarOptions()),
+          instrumentOf: note => noteInstrument(project, note),
+          rangeOf: note => SonoraInstruments.rangeFor(noteInstrument(project, note), options),
+          rangeLabelOf: (note, instrument, range) => {
+            if (instrument === "Guitar" && options.capo > 0 && Array.isArray(range)) {
+              return `${SonoraInstruments.pitchFromMidi(range[0])} to ${SonoraInstruments.pitchFromMidi(range[1])}`;
+            }
+            return SonoraReview.rangeLabel(instrument);
+          },
           midiOf: noteMidi,
           meter: project.meter,
           barBeats: beatsInBar(project),
-          sort: sortedNotes
+          sort: notes => [...notes].sort((a, b) => a.measure - b.measure || a.beat - b.beat || (noteMidi(a.pitch) || 0) - (noteMidi(b.pitch) || 0))
         });
       }
       function notationLegend() {
@@ -2022,8 +2034,18 @@
       function instrumentChartKind(project) {
         return ["Piano", "Guitar", "Violin", "Flute", "Other"].includes(project?.instrument) ? project.instrument : "Piano";
       }
+      function noteInstrument(project, note) {
+        if (!project || !note) return instrumentChartKind(project);
+        const part = SonoraParts.partForNote(project, note);
+        return part && SonoraParts.PART_INSTRUMENTS.includes(part.instrument) ? part.instrument : instrumentChartKind(project);
+      }
+      function stepInstrumentKind(project, step) {
+        const notes = Array.isArray(step?.notes) ? step.notes : [];
+        const note = notes.find(item => item && item.part) || notes[0];
+        return note ? noteInstrument(project, note) : instrumentChartKind(project);
+      }
       function instrumentNoteDetail(project, note) {
-        const kind = instrumentChartKind(project);
+        const kind = noteInstrument(project, note);
         if (kind === "Piano" || kind === "Other") {
           return `${note.hand === "L" ? " · LH" : " · RH"}${note.finger !== "" && note.finger != null ? ` · finger ${esc(note.finger)}` : ""}`;
         }
@@ -2031,7 +2053,7 @@
         return info.label ? ` · ${esc(info.label)}` : "";
       }
       function instrumentStepHint(project, step) {
-        const kind = instrumentChartKind(project);
+        const kind = stepInstrumentKind(project, step);
         if (kind === "Piano" || kind === "Other") return step.finger !== "" && step.finger != null ? `finger ${esc(step.finger)}` : "";
         const labels = [];
         for (const midi of (step.midis || []).slice(0, 3)) {
@@ -2049,7 +2071,9 @@
         const parts = SonoraParts.ensureProjectParts(project);
         if (parts.length === 1 || !parts[0]) { parts[0].instrument = instrument; parts[0].sound = project.playbackSound; }
         else { parts[0].instrument = instrument; parts[0].sound = project.playbackSound; }
-        project.notes = SonoraInstruments.annotateInstrumentNotes(instrument, project.notes || [], guitarOptions());
+        project.notes = (project.notes || []).map(note => noteInstrument(project, note) === instrument
+          ? SonoraInstruments.annotateInstrumentNotes(instrument, [note], guitarOptions())[0]
+          : note);
         if (playbackSessionActive()) stopPlayback(false);
         state.coach = null;
         state.coachFeedback = null;
@@ -2064,7 +2088,7 @@
         const isMix = detection.isMix === true;
         const heading = isMix ? `Lead instrument in a full mix: ${guessed}` : `Likely instrument: ${guessed}`;
         const changed = project.instrument !== guessed ? ` Current instrument: ${esc(project.instrument)}.` : "";
-        const options = ["Piano", "Guitar", "Violin", "Flute"].map(name => `<option value="${name}" ${project.instrument === name ? "selected" : ""}>${name}</option>`).join("");
+        const options = SonoraInstruments.ANALYSIS_INSTRUMENTS.filter(name => name !== "Auto").map(name => `<option value="${name}" ${project.instrument === name ? "selected" : ""}>${name}</option>`).join("");
         return `<section class="instrument-detection" aria-label="Instrument guess"><div><span class="eyebrow">Instrument guess</span><p><b>${esc(heading)} · ${percent}%</b>${changed}</p><small>Use the guess or change it. This also sets the playback sound, range check, and practice chart.</small></div><label>Use instrument<select data-detected-project="${esc(project.id)}" aria-label="Choose instrument from the guess">${options}</select></label></section>`;
       }
       function renderPartsPanel(project) {
@@ -2180,19 +2204,22 @@
         const holdSet = options.holdMidis instanceof Set ? options.holdMidis : new Set(Array.isArray(options.holdMidis) ? options.holdMidis : []);
         const pressSet = options.pressMidis instanceof Set ? options.pressMidis : new Set(Array.isArray(options.pressMidis) ? options.pressMidis : []);
         const openMidis = SonoraInstruments.guitarOpenMidis(tuning.tuning, tuning.capo);
+        const fretCount = 24;
+        const gridStyle = `grid-template-columns:repeat(${fretCount + 1},minmax(30px,1fr))`;
+        const rowStyle = `grid-template-columns:58px minmax(${58 + (fretCount + 1) * 34}px,1fr)`;
         const rows = [];
         for (let stringNumber = 1; stringNumber <= 6; stringNumber++) {
           const openMidi = openMidis[6 - stringNumber];
           const cells = [];
-          for (let fret = 0; fret <= 12; fret++) {
+          for (let fret = 0; fret <= fretCount; fret++) {
             const midi = openMidi + fret;
             const classes = [targetSet.has(midi) ? "is-target" : "", hitSet.has(midi) ? "is-hit" : "", selectedSet.has(midi) ? "is-selected" : "", holdSet.has(midi) ? "is-hold" : "", pressSet.has(midi) ? "is-press" : ""].filter(Boolean).join(" ");
             const pitch = pitchFromMidi(midi);
             cells.push(`<button class="guitar-fret ${classes}" type="button" data-instrument-midi="${midi}" data-guitar-string="${stringNumber}" data-guitar-fret="${fret}" aria-label="String ${stringNumber}, fret ${fret}, ${esc(pitch)}" title="String ${stringNumber} · fret ${fret} · ${esc(pitch)}">${fret === 0 ? "○" : fret}</button>`);
           }
-          rows.push(`<div class="fretboard-row"><span class="fretboard-string-label">${stringNumber} · ${esc(NOTE_NAMES[openMidi % 12])}</span><div class="fretboard-cells">${cells.join("")}</div></div>`);
+          rows.push(`<div class="fretboard-row" style="${rowStyle}"><span class="fretboard-string-label">${stringNumber} · ${esc(NOTE_NAMES[openMidi % 12])}</span><div class="fretboard-cells" style="${gridStyle}">${cells.join("")}</div></div>`);
         }
-        return `<section class="card guitar-card" aria-label="Guitar fretboard"><div class="card-head"><div><h2>Guitar fretboard</h2><p>Tap a string and fret to play a note. Open strings are in the first column.</p></div></div>${guitarTuningControls()}<div class="guitar-fretboard"><div class="fretboard-row fretboard-head"><span class="fretboard-string-label">String</span><div class="fretboard-cells"><span>Open</span>${Array.from({ length: 12 }, (_, index) => `<span>${index + 1}</span>`).join("")}</div></div>${rows.join("")}</div></section>`;
+        return `<section class="card guitar-card" aria-label="Guitar fretboard"><div class="card-head"><div><h2>Guitar fretboard</h2><p>Tap a string and fret to play a note. Open strings are in the first column. Frets 1 to ${fretCount} scroll sideways on small screens.</p></div></div>${guitarTuningControls()}<div class="guitar-fretboard"><div class="fretboard-row fretboard-head" style="${rowStyle}"><span class="fretboard-string-label">String</span><div class="fretboard-cells" style="${gridStyle}"><span>Open</span>${Array.from({ length: fretCount }, (_, index) => `<span>${index + 1}</span>`).join("")}</div></div>${rows.join("")}</div></section>`;
       }
       function violinFingerboard(project, options = {}) {
         const targetSet = options.targets instanceof Set ? options.targets : new Set(Array.isArray(options.targets) ? options.targets : []);
@@ -2201,18 +2228,29 @@
         const holdSet = options.holdMidis instanceof Set ? options.holdMidis : new Set(Array.isArray(options.holdMidis) ? options.holdMidis : []);
         const pressSet = options.pressMidis instanceof Set ? options.pressMidis : new Set(Array.isArray(options.pressMidis) ? options.pressMidis : []);
         const firstFingers = [0, 1, 1, 2, 2, 3, 3, 4, 4, 4];
+        const maxPosition = Math.max(12, ...(project?.notes || []).map(note => {
+          const midi = noteMidi(note.pitch);
+          if (midi == null) return 0;
+          const offsets = SonoraInstruments.VIOLIN_STRINGS.filter(item => item.open <= midi).map(item => midi - item.open);
+          return offsets.length ? Math.min(27, Math.min(...offsets)) : 0;
+        }));
+        const gridStyle = `grid-template-columns:repeat(${maxPosition + 1},minmax(38px,1fr))`;
+        const rowStyle = `grid-template-columns:58px minmax(${58 + (maxPosition + 1) * 42}px,1fr)`;
         const rows = SonoraInstruments.VIOLIN_STRINGS.slice().reverse().map(string => {
           const cells = [];
-          for (let fret = 0; fret <= 12; fret++) {
+          for (let fret = 0; fret <= maxPosition; fret++) {
             const midi = string.open + fret;
-            const finger = fret <= 9 ? firstFingers[fret] : 1 + ((fret - 10) % 4);
+            const recommended = SonoraInstruments.violinNotePosition(midi);
+            const onString = recommended && recommended.string === string.name;
+            const finger = fret === 0 ? 0 : (fret <= 9 ? firstFingers[fret] : (onString ? recommended.finger : ""));
+            const label = fret === 0 ? "open" : (finger === "" ? `position ${fret}` : `finger ${finger}`);
             const classes = [targetSet.has(midi) ? "is-target" : "", hitSet.has(midi) ? "is-hit" : "", selectedSet.has(midi) ? "is-selected" : "", holdSet.has(midi) ? "is-hold" : "", pressSet.has(midi) ? "is-press" : ""].filter(Boolean).join(" ");
             const pitch = pitchFromMidi(midi);
-            cells.push(`<button class="guitar-fret violin-fret ${classes}" type="button" data-instrument-midi="${midi}" data-violin-string="${esc(string.name)}" data-violin-position="${fret}" aria-label="${esc(string.name)} string, ${fret === 0 ? "open" : `finger ${finger}`}, ${esc(pitch)}" title="${esc(string.name)} string · ${fret === 0 ? "open" : `finger ${finger}`} · ${esc(pitch)}">${fret === 0 ? "○" : finger}</button>`);
+            cells.push(`<button class="guitar-fret violin-fret ${classes}" type="button" data-instrument-midi="${midi}" data-violin-string="${esc(string.name)}" data-violin-position="${fret}" aria-label="${esc(string.name)} string, ${label}, ${esc(pitch)}" title="${esc(string.name)} string · ${label} · ${esc(pitch)}">${fret === 0 ? "○" : (finger === "" ? "·" : finger)}</button>`);
           }
-          return `<div class="fretboard-row"><span class="fretboard-string-label">${esc(string.name)}</span><div class="fretboard-cells">${cells.join("")}</div></div>`;
+          return `<div class="fretboard-row" style="${rowStyle}"><span class="fretboard-string-label">${esc(string.name)}</span><div class="fretboard-cells" style="${gridStyle}">${cells.join("")}</div></div>`;
         }).join("");
-        return `<section class="card violin-card" aria-label="Violin fingerboard"><div class="card-head"><div><h2>Violin fingerboard</h2><p>Tap a string position to play a note. Circles are open strings; numbers are left-hand fingers.</p></div></div><div class="guitar-fretboard"><div class="fretboard-row fretboard-head"><span class="fretboard-string-label">String</span><div class="fretboard-cells"><span>Open</span>${Array.from({ length: 12 }, (_, index) => `<span>${index + 1}</span>`).join("")}</div></div>${rows}</div></section>`;
+        return `<section class="card violin-card" aria-label="Violin fingerboard"><div class="card-head"><div><h2>Violin fingerboard</h2><p>Tap a string position to play a note. Circles are open strings; numbers are left-hand fingers; dots are higher positions outside the suggested fingering. Scroll sideways for high notes.</p></div></div><div class="guitar-fretboard"><div class="fretboard-row fretboard-head" style="${rowStyle}"><span class="fretboard-string-label">String</span><div class="fretboard-cells" style="${gridStyle}"><span>Open</span>${Array.from({ length: maxPosition }, (_, index) => `<span>${index + 1}</span>`).join("")}</div></div>${rows}</div></section>`;
       }
       function fluteFingeringCard(fingering, options = {}) {
         const active = new Set(Array.isArray(fingering.keys) ? fingering.keys : []);
@@ -2244,7 +2282,7 @@
         return `<section class="card flute-card" aria-label="Flute fingering chart"><div class="card-head"><div><h2>Flute fingering chart</h2><p>Tap a note to play it. Filled keys are pressed.</p></div></div><div class="flute-legend"><span><b>T</b> thumb</span><span><b>L1–L3</b> left hand</span><span><b>R1–R3</b> right hand</span><span><b>G# / Eb</b> little fingers</span><span><b>C / C#</b> foot keys</span></div><div class="flute-chart-grid">${cards}</div></section>`;
       }
       function instrumentPracticeChart(project, chartOptions = {}) {
-        const kind = instrumentChartKind(project);
+        const kind = ["Piano", "Guitar", "Violin", "Flute", "Other"].includes(chartOptions.kind) ? chartOptions.kind : instrumentChartKind(project);
         if (kind === "Guitar") return guitarFretboard(project, chartOptions);
         if (kind === "Violin") return violinFingerboard(project, chartOptions);
         if (kind === "Flute") return fluteFingeringChart(project, chartOptions);
@@ -2261,7 +2299,7 @@
         return { ...guitarOptions(), allNotes: notes, tieMap: SonoraGuidance.analyzeTies(notes), tempo: bpm };
       }
       function stepGuidance(project, step, options = {}) {
-        const kind = instrumentChartKind(project);
+        const kind = stepInstrumentKind(project, step);
         const settings = {
           ...guidanceOptions(project, options.tempo),
           handPositions: options.handPositions,
@@ -2329,7 +2367,7 @@
         return { press: "Press", hold: "Hold", pressHint: "flashes, then release the key", holdHint: "stays lit, keep the key down" };
       }
       function renderTargetDiagram(project, info, options = {}) {
-        const kind = instrumentChartKind(project);
+        const kind = ["Piano", "Guitar", "Violin", "Flute", "Other"].includes(options.kind) ? options.kind : instrumentChartKind(project);
         const items = info.items || [];
         if (!items.length) return "";
         const words = diagramActionWords(kind);
@@ -2480,6 +2518,15 @@
           const center = (left + right) / 2 - boxRect.left + box.scrollLeft;
           box.scrollLeft = Math.max(0, center - box.clientWidth / 2);
         });
+        $$(".guitar-fretboard").forEach(box => {
+          if (box.scrollWidth <= box.clientWidth + 2) return;
+          const target = box.querySelector(".is-target");
+          if (!target) return;
+          const boxRect = box.getBoundingClientRect();
+          const rect = target.getBoundingClientRect();
+          const center = (rect.left + rect.right) / 2 - boxRect.left + box.scrollLeft;
+          box.scrollLeft = Math.max(0, center - box.clientWidth / 2);
+        });
       }
       function guidanceTimingLabel(kind) {
         if (kind === "Guitar") return "Pluck or sustain";
@@ -2493,8 +2540,18 @@
         if (kind === "Flute") return { target: "Flute keys", finger: "Keys to cover", hand: "Hands" };
         return { target: "Key", finger: "Finger", hand: "Hand position" };
       }
+      function heldOverLabel(kind, entry) {
+        if (kind === "Guitar" || kind === "Violin" || kind === "Flute") {
+          const info = SonoraInstruments.instrumentNoteInfo(kind, entry.midi, guitarOptions());
+          if (!info.label) return "";
+          if (kind === "Guitar") return info.fret == null ? "" : `S${info.string} f${info.fret}`;
+          if (kind === "Violin") return info.string ? `${info.string} string ${info.finger === 0 ? "open" : `f${info.finger}`}` : "";
+          return info.keys.length ? info.label : "";
+        }
+        return entry.finger ? `${entry.hand === "L" ? "LH" : "RH"} f${entry.finger}` : "";
+      }
       function renderGuidanceCard(project, step, options = {}) {
-        const kind = instrumentChartKind(project);
+        const kind = stepInstrumentKind(project, step);
         const info = stepGuidance(project, step, options);
         if (!info.items.length) return "";
         const tempoLabel = options.tempo ?? project?.tempo;
@@ -2516,13 +2573,13 @@
         const chordLine = info.chord ? `<p class="guide-chord">Chord: <b>${esc(info.chordName || options.chordName || info.title)}</b> · ${info.items.length} notes · ${chordState}</p>` : "";
         const heldOver = Array.isArray(options.heldOver) ? options.heldOver : [];
         const tempoForHeld = Number(options.tempo) > 0 ? Number(options.tempo) : (Number(project?.tempo) > 0 ? Number(project.tempo) : 96);
-        const heldLine = heldOver.length ? `<p class="guide-held-over"><b>Keep held from earlier:</b> ${heldOver.map(entry => `${esc(entry.pitchSymbol)}${entry.finger ? ` (${entry.hand === "L" ? "LH" : "RH"} f${entry.finger})` : ""} — ${esc(SonoraGuidance.beatsPhrase(entry.remaining, tempoForHeld))} more`).join("; ")}.</p>` : "";
-        return `<section class="guide-card ${esc(info.action)}" data-guidance-action="${esc(info.action)}" data-guidance-tempo="${esc(tempoLabel ?? "")}" aria-label="How to play the current step"><div class="guide-head"><span class="eyebrow">${esc(options.heading || "Play this now")}</span><span class="guide-badge ${esc(info.action)}"><i></i>${esc(info.actionLabel)}</span></div>${location ? `<p class="guide-location">${esc(location)}</p>` : ""}<h3 class="guide-title">${esc(info.title)}</h3>${chordLine}<p class="guide-summary">${esc(info.actionText)}</p>${heldLine}${renderTargetDiagram(project, info, { ...options, heldOver, tempo: tempoForHeld })}<div class="guide-notes">${rows}</div></section>`;
+        const heldLine = heldOver.length ? `<p class="guide-held-over"><b>Keep held from earlier:</b> ${heldOver.map(entry => { const label = heldOverLabel(kind, entry); return `${esc(entry.pitchSymbol)}${label ? ` (${esc(label)})` : ""}: ${esc(SonoraGuidance.beatsPhrase(entry.remaining, tempoForHeld))} more`; }).join("; ")}.</p>` : "";
+        return `<section class="guide-card ${esc(info.action)}" data-guidance-action="${esc(info.action)}" data-guidance-tempo="${esc(tempoLabel ?? "")}" aria-label="How to play the current step"><div class="guide-head"><span class="eyebrow">${esc(options.heading || "Play this now")}</span><span class="guide-badge ${esc(info.action)}"><i></i>${esc(info.actionLabel)}</span></div>${location ? `<p class="guide-location">${esc(location)}</p>` : ""}<h3 class="guide-title">${esc(info.title)}</h3>${chordLine}<p class="guide-summary">${esc(info.actionText)}</p>${heldLine}${renderTargetDiagram(project, info, { ...options, heldOver, tempo: tempoForHeld, kind })}<div class="guide-notes">${rows}</div></section>`;
       }
       function renderNextUp(project, steps, currentIndex, options = {}) {
         const kind = instrumentChartKind(project);
         const tempo = Number(options.tempo) > 0 ? Number(options.tempo) : (Number(project?.tempo) > 0 ? Number(project.tempo) : 96);
-        const items = SonoraGuidance.nextUp(kind, steps, currentIndex, { ...guidanceOptions(project, tempo), handPositions: options.handPositions, count: options.count || 6 });
+        const items = SonoraGuidance.nextUp(kind, steps, currentIndex, { ...guidanceOptions(project, tempo), handPositions: options.handPositions, count: options.count || 6, instrumentForStep: step => stepInstrumentKind(project, step) });
         if (!items.length) return "";
         return `<div class="next-up" aria-label="Next up"><div class="next-up-head"><span class="eyebrow">Next up</span><span>In playing order · current step first · ${esc(tempo)} BPM</span></div><ol class="next-up-strip">${items.map(item => `<li class="next-up-item ${item.current ? "is-current" : "is-future"} ${esc(item.action)}" style="--fade:${item.opacity}" data-next-up="${item.number}" data-current="${item.current ? "true" : "false"}"><span class="next-up-number">${item.current ? "Now" : `#${item.number}`}</span><b>${esc(item.label)}</b><small class="next-up-detail">${esc(item.detail || item.hint)}</small>${item.moveText ? `<em class="next-up-move">${esc(item.moveText)}</em>` : ""}<span class="next-up-action">${esc(item.actionLabel)}</span></li>`).join("")}</ol></div>`;
       }
@@ -2592,8 +2649,8 @@
         if (project?.instrument !== "Piano") return "";
         return `<label>Hands<select id="practice-hand"><option value="both" ${hand === "both" ? "selected" : ""}>Both hands</option><option value="R" ${hand === "R" ? "selected" : ""}>Right hand</option><option value="L" ${hand === "L" ? "selected" : ""}>Left hand</option></select></label>`;
       }
-      function coachInputHint(project) {
-        const kind = instrumentChartKind(project);
+      function coachInputHint(project, kindOverride) {
+        const kind = kindOverride || instrumentChartKind(project);
         const keys = "computer keys: <b>Z X C V B N M</b> = C4–B4 and <b>Q W E R T Y U</b> = C5–B5.";
         if (kind === "Guitar") return `<p class="coach-input-hint">Tap a highlighted fret on the guitar, use a MIDI keyboard, or press ${keys} The highlighted positions are the targets.</p>`;
         if (kind === "Violin") return `<p class="coach-input-hint">Tap a highlighted violin position, use a MIDI keyboard, or press ${keys} The highlighted positions are the targets.</p>`;
@@ -2763,8 +2820,9 @@
         const chartSets = currentInfo ? guidanceSets(currentInfo) : { midis: new Set(), holdMidis: new Set(), pressMidis: new Set() };
         const chartHoldMidis = new Set([...chartSets.holdMidis, ...heldOver.map(entry => entry.midi).filter(midi => !chartSets.pressMidis.has(midi))]);
         const chartOptions = { targets: chartSets.midis, holdMidis: chartHoldMidis, pressMidis: chartSets.pressMidis, fingerByMidi: guidanceFingerMap(currentInfo) };
+        const chartKind = currentStep ? stepInstrumentKind(project, currentStep) : instrumentChartKind(project);
         const guide = currentStep ? `<div class="practice-focus">${renderGuidanceCard(project, currentStep, { heading: `Note ${focusIndex + 1} of ${steps.length}`, ...guideOptions })}${renderNextUp(project, steps, focusIndex, { tempo: effective, handPositions })}${renderPracticeScore(project, notes, currentStep)}</div>` : "";
-        return `<div class="practice-layout"><section class="card"><div class="card-head"><div><h2>Practice section</h2><p>Loop a passage with count-in and a metronome. Tap any note to hear it.</p></div><span class="note-count">${notes.length} note${notes.length === 1 ? "" : "s"}</span></div><div class="practice-progress" role="progressbar" aria-label="Practice playback progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="practice-progress"></span></div><div class="practice-controls"><label>From measure<input id="practice-start" type="number" min="1" value="${startMeasure}"></label><label>To measure<input id="practice-end" type="number" min="1" value="${endMeasure}"></label>${practiceHandControl(project, hand)}<label>Practice speed<select id="practice-speed"><option value="0.5" ${speed === 0.5 ? "selected" : ""}>Slow · 0.5×</option><option value="0.75" ${speed === 0.75 ? "selected" : ""}>Steady · 0.75×</option><option value="1" ${speed === 1 ? "selected" : ""}>Score tempo · 1×</option><option value="1.25" ${speed === 1.25 ? "selected" : ""}>Quick · 1.25×</option></select></label><label>Tempo override<input id="practice-tempo" type="number" min="20" max="300" placeholder="${project.tempo}" value="${tempoValue}"></label><label class="practice-loop"><input id="practice-metronome" type="checkbox" ${state.practiceMetronome ? "checked" : ""}> Metronome</label><label class="practice-loop"><input id="practice-count-in" type="checkbox" ${state.practiceCountIn ? "checked" : ""}> 1-bar count-in</label><label class="practice-loop"><input id="practice-loop" type="checkbox" ${state.practiceLoop ? "checked" : ""}> Repeat this section</label></div><p class="practice-tempo-note" id="practice-tempo-note">Measures ${startMeasure}–${endMeasure} at ${effective} BPM · ${state.practiceLoop ? "looping" : "single pass"} · <span id="practice-live-status">${state.playing && state.playback?.context !== "song" ? "Playing" : "Ready"}</span></p>${guide}${guitarMode(project) ? guitarPracticePanel(project, notes, startMeasure, endMeasure, chartOptions) : `<div class="practice-keyboard-slot">${instrumentPracticeChart(project, { ...chartOptions, firstMidi: 48, lastMidi: 84 })}</div>`}<div class="practice-notes">${rows || `<div class="empty-notes">${project.notes.length ? "No notes in this section for the selected hand. Try Both hands or another measure range." : "Add notes in Studio to start practicing."}</div>`}</div>${pageControls}</section><aside class="practice-side"><section class="card practice-tip"><h2>Make it your practice</h2><p>Start slowly with one hand, then widen the measure range and try both hands. Turn on repeat to loop the selected passage. Use count-in before the loop starts and a metronome click on every beat.</p><p style="margin-top:10px">Playback uses bundled ${esc(project.playbackSound)} instrument samples, with synthesized tones as a fallback.</p><div class="practice-empty-actions"><button class="button" type="button" data-action="open-studio">Edit this score</button></div></section>${renderPracticeProgress(project)}</aside></div>`;
+        return `<div class="practice-layout"><section class="card"><div class="card-head"><div><h2>Practice section</h2><p>Loop a passage with count-in and a metronome. Tap any note to hear it.</p></div><span class="note-count">${notes.length} note${notes.length === 1 ? "" : "s"}</span></div><div class="practice-progress" role="progressbar" aria-label="Practice playback progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="practice-progress"></span></div><div class="practice-controls"><label>From measure<input id="practice-start" type="number" min="1" value="${startMeasure}"></label><label>To measure<input id="practice-end" type="number" min="1" value="${endMeasure}"></label>${practiceHandControl(project, hand)}<label>Practice speed<select id="practice-speed"><option value="0.5" ${speed === 0.5 ? "selected" : ""}>Slow · 0.5×</option><option value="0.75" ${speed === 0.75 ? "selected" : ""}>Steady · 0.75×</option><option value="1" ${speed === 1 ? "selected" : ""}>Score tempo · 1×</option><option value="1.25" ${speed === 1.25 ? "selected" : ""}>Quick · 1.25×</option></select></label><label>Tempo override<input id="practice-tempo" type="number" min="20" max="300" placeholder="${project.tempo}" value="${tempoValue}"></label><label class="practice-loop"><input id="practice-metronome" type="checkbox" ${state.practiceMetronome ? "checked" : ""}> Metronome</label><label class="practice-loop"><input id="practice-count-in" type="checkbox" ${state.practiceCountIn ? "checked" : ""}> 1-bar count-in</label><label class="practice-loop"><input id="practice-loop" type="checkbox" ${state.practiceLoop ? "checked" : ""}> Repeat this section</label></div><p class="practice-tempo-note" id="practice-tempo-note">Measures ${startMeasure}–${endMeasure} at ${effective} BPM · ${state.practiceLoop ? "looping" : "single pass"} · <span id="practice-live-status">${state.playing && state.playback?.context !== "song" ? "Playing" : "Ready"}</span></p>${guide}${chartKind === "Guitar" && guitarMode(project) ? guitarPracticePanel(project, notes, startMeasure, endMeasure, chartOptions) : `<div class="practice-keyboard-slot">${instrumentPracticeChart(project, { ...chartOptions, firstMidi: 48, lastMidi: 84, kind: chartKind })}</div>`}<div class="practice-notes">${rows || `<div class="empty-notes">${project.notes.length ? "No notes in this section for the selected hand. Try Both hands or another measure range." : "Add notes in Studio to start practicing."}</div>`}</div>${pageControls}</section><aside class="practice-side"><section class="card practice-tip"><h2>Make it your practice</h2><p>Start slowly with one hand, then widen the measure range and try both hands. Turn on repeat to loop the selected passage. Use count-in before the loop starts and a metronome click on every beat.</p><p style="margin-top:10px">Playback uses bundled ${esc(project.playbackSound)} instrument samples, with synthesized tones as a fallback.</p><div class="practice-empty-actions"><button class="button" type="button" data-action="open-studio">Edit this score</button></div></section>${renderPracticeProgress(project)}</aside></div>`;
       }
       function renderCoachPanel(project) {
         const { maxMeasure, startMeasure, endMeasure, hand } = practiceRange(project);
@@ -2785,7 +2843,8 @@
             const hitSet = new Set(result.hit);
             const targetSet = new Set(remaining);
             const handLabel = session.hand === "L" ? "Left hand" : session.hand === "R" ? "Right hand" : "Both hands";
-            const stepLabel = ["Piano", "Other"].includes(instrumentChartKind(project)) ? handLabel : instrumentChartKind(project);
+            const stepKind = stepInstrumentKind(project, step);
+            const stepLabel = ["Piano", "Other"].includes(stepKind) ? handLabel : stepKind;
             const feedback = state.coachFeedback ? `<div class="coach-feedback ${state.coachFeedback.kind || ""}" role="status">${esc(state.coachFeedback.message)}</div>` : "";
             const percent = session.steps.length ? Math.round(session.index / session.steps.length * 100) : 0;
             const pitches = step.pitches.map((pitch, index) => `<span class="coach-pitch ${hitSet.has(step.midis[index]) ? "is-hit" : ""}">${esc(pitch)}</span>`).join("");
@@ -2799,7 +2858,7 @@
             const holdTargets = new Set([...chartSets.holdMidis].filter(midi => targetSet.has(midi)));
             const pressTargets = new Set([...chartSets.pressMidis].filter(midi => targetSet.has(midi)));
             const coachHoldMidis = new Set([...holdTargets, ...heldOver.map(entry => entry.midi).filter(midi => !pressTargets.has(midi))]);
-            stage = `<div class="coach-live"><div class="coach-progress-line"><span>Step ${session.index + 1} of ${session.steps.length}</span><span>${session.hits} note${session.hits === 1 ? "" : "s"} hit · ${session.wrongPresses} wrong</span></div><div class="job-progress-track"><span style="width:${percent}%"></span></div></div><div class="coach-stage-card"><span class="eyebrow">Next note · ${stepLabel} · measure ${step.measure}, beat ${beatLabel(step.beat)}</span>${renderGuidanceCard(project, step, { heading: `Step ${session.index + 1} of ${session.steps.length}`, ...guideOptions })}${renderNextUp(project, session.steps, session.index, { tempo: coachTempo, handPositions })}<p class="coach-wait">${remaining.length === 1 ? stepWaitText(project, step) : `Play every note in this chord (${step.midis.length - remaining.length} of ${step.midis.length} done). Sonora waits until all notes are hit.`}</p>${feedback}<div class="practice-empty-actions"><button class="button primary" type="button" data-action="coach-hear">Hear target</button><button class="button" type="button" data-action="coach-skip">Skip step</button><button class="button" type="button" data-action="coach-finish">End run</button><button class="button" type="button" data-action="coach-connect-midi">${state.coachMidiStatus.startsWith("MIDI connected") ? "MIDI connected" : "Connect MIDI keyboard"}</button><button class="button" type="button" data-action="coach-connect-mic" aria-pressed="${state.micListening}">${state.micListening ? "Stop microphone" : "Start microphone"}</button></div></div><div class="coach-practice-score">${renderPracticeScore(project, passageNotes, step)}</div><div class="practice-keyboard-slot">${instrumentPracticeChart(project, { targets: targetSet, hits: hitSet, coachTargets: targetSet, coachHits: hitSet, holdMidis: coachHoldMidis, pressMidis: pressTargets, fingerByMidi: guidanceFingerMap(currentInfo), firstMidi: 48, lastMidi: 84 })}</div>${coachInputHint(project)}`;
+            stage = `<div class="coach-live"><div class="coach-progress-line"><span>Step ${session.index + 1} of ${session.steps.length}</span><span>${session.hits} note${session.hits === 1 ? "" : "s"} hit · ${session.wrongPresses} wrong</span></div><div class="job-progress-track"><span style="width:${percent}%"></span></div></div><div class="coach-stage-card"><span class="eyebrow">Next note · ${stepLabel} · measure ${step.measure}, beat ${beatLabel(step.beat)}</span>${renderGuidanceCard(project, step, { heading: `Step ${session.index + 1} of ${session.steps.length}`, ...guideOptions })}${renderNextUp(project, session.steps, session.index, { tempo: coachTempo, handPositions })}<p class="coach-wait">${remaining.length === 1 ? stepWaitText(project, step) : `Play every note in this chord (${step.midis.length - remaining.length} of ${step.midis.length} done). Sonora waits until all notes are hit.`}</p>${feedback}<div class="practice-empty-actions"><button class="button primary" type="button" data-action="coach-hear">Hear target</button><button class="button" type="button" data-action="coach-skip">Skip step</button><button class="button" type="button" data-action="coach-finish">End run</button><button class="button" type="button" data-action="coach-connect-midi">${state.coachMidiStatus.startsWith("MIDI connected") ? "MIDI connected" : "Connect MIDI keyboard"}</button><button class="button" type="button" data-action="coach-connect-mic" aria-pressed="${state.micListening}">${state.micListening ? "Stop microphone" : "Start microphone"}</button></div></div><div class="coach-practice-score">${renderPracticeScore(project, passageNotes, step)}</div><div class="practice-keyboard-slot">${instrumentPracticeChart(project, { targets: targetSet, hits: hitSet, coachTargets: targetSet, coachHits: hitSet, holdMidis: coachHoldMidis, pressMidis: pressTargets, fingerByMidi: guidanceFingerMap(currentInfo), firstMidi: 48, lastMidi: 84, kind: stepKind })}</div>${coachInputHint(project, stepKind)}`;
           }
         } else {
           stage = `<div class="coach-intro"><p>Choose a measure range and hand, then start the coach. It shows one note or chord at a time and waits for you to play it. Wrong presses lower your first-try score.</p><p class="notice-empty">${stepCount} step${stepCount === 1 ? "" : "s"} ready in measures ${startMeasure}–${endMeasure}.</p><p class="notice-empty">Microphone play-along: start the mic and play one note at a time on your instrument. Sonora hears the pitch, marks the step for you, and grades how long you hold each note.</p><div class="practice-empty-actions"><button class="button primary" type="button" data-action="coach-start">Start coach run</button><button class="button" type="button" data-action="coach-connect-midi">Connect MIDI keyboard</button><button class="button" type="button" data-action="coach-connect-mic" aria-pressed="${state.micListening}">${state.micListening ? "Stop microphone" : "Start microphone"}</button></div></div>`;
@@ -2928,7 +2987,7 @@
         const tabs = [["upload", "Upload a song"], ["search", "Search songs"], ["youtube", "YouTube link"]];
         let panel = "";
         if (state.songTab === "upload") {
-          panel = `<form class="song-form" id="song-upload-form"><div class="song-form-row"><label>Song title<input id="song-title" type="text" maxlength="100" placeholder="Optional title"></label><label>Instrument<select id="song-instrument"><option value="Auto" ${(state.songAnalyzeInstrument || "Auto") === "Auto" ? "selected" : ""}>Auto-detect</option>${PLAYBACK_SOUNDS.map(sound => `<option value="${sound}" ${state.songAnalyzeInstrument === sound ? "selected" : ""}>${sound}</option>`).join("")}</select></label></div><label>Audio file<input id="song-file" type="file" accept="audio/*,.mp3,.m4a,.wav,.flac,.ogg,.aiff,.mp4,.mov,.mkv,.webm"></label><p class="dialog-help">Upload any full song, including vocals. Sonora keeps the audio on this device so you can play it with the chords and practice modes.</p><div class="practice-empty-actions" style="justify-content:flex-start;margin-top:2px"><button class="button primary" type="submit" data-action="analyze-song-upload">Analyze song</button></div></form>`;
+          panel = `<form class="song-form" id="song-upload-form"><div class="song-form-row"><label>Song title<input id="song-title" type="text" maxlength="100" placeholder="Optional title"></label><label>Instrument<select id="song-instrument"><option value="Auto" ${(state.songAnalyzeInstrument || "Auto") === "Auto" ? "selected" : ""}>Auto-detect</option>${SonoraInstruments.ANALYSIS_INSTRUMENTS.filter(name => name !== "Auto").map(name => `<option value="${name}" ${state.songAnalyzeInstrument === name ? "selected" : ""}>${name === "Other" ? "Other (full range)" : name}</option>`).join("")}</select></label></div><label>Audio file<input id="song-file" type="file" accept="audio/*,.mp3,.m4a,.wav,.flac,.ogg,.aiff,.mp4,.mov,.mkv,.webm"></label><p class="dialog-help">Upload any full song, including vocals. Sonora keeps the audio on this device so you can play it with the chords and practice modes.</p><div class="practice-empty-actions" style="justify-content:flex-start;margin-top:2px"><button class="button primary" type="submit" data-action="analyze-song-upload">Analyze song</button></div></form>`;
         } else if (state.songTab === "search") {
           panel = `<form class="song-form" id="song-search-form"><label>Search public recordings<input id="song-search-query" class="song-search-input" type="search" minlength="2" maxlength="120" placeholder="Try “stand by me”, “jazz standards”, or a song title" value="${esc(state.lastSongQuery || "")}" required></label><div class="song-search-row"><button class="button primary" type="submit" data-action="search-songs">Search full songs</button></div><p class="dialog-help">Searches playable audio in the Internet Archive, including vocal recordings. Public catalog availability varies.</p><div class="song-results" id="song-results">${state.songSearchResults.length ? state.songSearchResults.map(item => `<article class="song-result"><div><h3>${esc(item.title)}</h3><p>${esc(item.artist || "Internet Archive")}${item.year ? ` · ${esc(item.year)}` : ""}${item.downloads ? ` · ${Number(item.downloads).toLocaleString()} plays` : ""}</p>${item.description ? `<p>${esc(item.description.slice(0, 130))}${item.description.length > 130 ? "…" : ""}</p>` : ""}<div class="song-result-actions"><button class="button primary" type="button" data-action="song-tracks" data-identifier="${esc(item.identifier)}">Play / choose tracks</button><a class="button" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">Open source ↗</a></div></div><div class="song-result-side"><span class="source-tag">Archive audio</span></div></article>`).join("") : `<div class="result-empty">Search for a full song. You can preview a track and then build its chord chart, modes, and arrangement.</div>`}</div></form>${songTracksHtml()}`;
         } else {
@@ -3973,6 +4032,15 @@
         snapshot();
         note[field] = value;
         if (field === "hand") note.staffNumber = value === "L" ? "2" : "1";
+        if (field === "pitch" || field === "part") {
+          const kind = noteInstrument(project, note);
+          if (kind === "Piano") {
+            Object.assign(note, { string: "", fret: null, position: null, instrumentFingering: "", fluteFingering: [] });
+          } else {
+            const annotated = SonoraInstruments.annotateInstrumentNotes(kind, [note], guitarOptions())[0];
+            Object.assign(note, { finger: annotated.finger, string: annotated.string, fret: annotated.fret, position: annotated.position, instrumentFingering: annotated.instrumentFingering, fluteFingering: annotated.fluteFingering });
+          }
+        }
         project.measureCount = Math.max(project.measureCount, note.measure);
         persist();
         render();
@@ -3983,7 +4051,9 @@
         snapshot();
         project.notes = project.notes.map(note => {
           const midi = noteMidi(note.pitch);
-          return { ...note, pitch: midi == null ? note.pitch : pitchFromMidi(Math.min(127, Math.max(0, midi + amount))) };
+          const copy = { ...note, pitch: midi == null ? note.pitch : pitchFromMidi(Math.min(127, Math.max(0, midi + amount))) };
+          const kind = noteInstrument(project, copy);
+          return kind === "Piano" ? copy : SonoraInstruments.annotateInstrumentNotes(kind, [copy], guitarOptions())[0];
         });
         persist();
         render();
@@ -4584,7 +4654,7 @@
           const project = current();
           state.micPending.push({
             midi: Math.round(Number(midi)),
-            expectedMs: SonoraMic.expectedHoldMs(instrumentChartKind(project), stepBefore, SonoraPractice.effectiveTempo(project?.tempo, state.practiceTempo, 1), guidanceOptions(project)),
+            expectedMs: SonoraMic.expectedHoldMs(stepInstrumentKind(project, stepBefore), stepBefore, SonoraPractice.effectiveTempo(project?.tempo, state.practiceTempo, 1), guidanceOptions(project)),
             at: meta.at
           });
           if (state.micPending.length > 16) state.micPending.shift();
@@ -4720,7 +4790,9 @@
           await prepareAudioContext();
           const project = current();
           const master = createPlaybackMaster();
-          const sound = PLAYBACK_SOUNDS.includes(project?.playbackSound) ? project.playbackSound : "Piano";
+          const stepNote = (step.notes || [])[0];
+          const partSound = project && stepNote ? SonoraParts.soundForNote(project, stepNote, project.playbackSound) : null;
+          const sound = PLAYBACK_SOUNDS.includes(partSound) ? partSound : (PLAYBACK_SOUNDS.includes(project?.playbackSound) ? project.playbackSound : "Piano");
           const now = state.audio.currentTime + .03;
           step.midis.forEach((midi, index) => state.sources.push(...scheduleInstrumentNote(midi, now + index * .04, .55, 84, master, sound)));
           setTimeout(() => { try { master.disconnect(); } catch (_) { /* already disconnected */ } }, 1500);
@@ -4819,7 +4891,8 @@
         try {
           await prepareAudioContext();
           const master = createPlaybackMaster();
-          const sound = PLAYBACK_SOUNDS.includes(project.playbackSound) ? project.playbackSound : "Piano";
+          const partSound = SonoraParts.soundForNote(project, note, project.playbackSound);
+          const sound = PLAYBACK_SOUNDS.includes(partSound) ? partSound : (PLAYBACK_SOUNDS.includes(project.playbackSound) ? project.playbackSound : "Piano");
           state.sources.push(...scheduleInstrumentNote(midi, state.audio.currentTime + .02, .45, VELOCITIES[note.dynamic] || 80, master, sound));
           setTimeout(() => { try { master.disconnect(); } catch (_) { /* already disconnected */ } }, 1200);
         } catch (error) {
@@ -5315,7 +5388,7 @@
         const input = event.target;
         if (input.id === "midi-device") { state.externalPiano.selectedId = input.value || ""; saveMidiPrefs(); return; }
         if (["midi-tempo", "midi-velocity", "midi-transpose", "midi-part", "midi-staff"].includes(input.id)) { handleExternalPianoSettingChange(input); return; }
-        if (input.id === "song-instrument") { state.songAnalyzeInstrument = input.value === "Auto" ? "Auto" : (PLAYBACK_SOUNDS.includes(input.value) ? input.value : "Auto"); return; }
+        if (input.id === "song-instrument") { state.songAnalyzeInstrument = SonoraInstruments.ANALYSIS_INSTRUMENTS.includes(input.value) ? input.value : "Auto"; return; }
         if (input.dataset.detectedProject) {
           const project = state.projects.find(item => item.id === input.dataset.detectedProject);
           if (project && RANGES[input.value]) {
@@ -5330,10 +5403,19 @@
           if (input.id === "guitar-tuning") state.guitarTuning = SonoraInstruments.normalizeTuning(input.value);
           else state.guitarCapo = SonoraInstruments.normalizeCapo(input.value);
           const options = guitarOptions();
+          const reannotateGuitar = project => {
+            if (!project) return;
+            const parts = SonoraParts.ensureProjectParts(project);
+            const guitarParts = new Set(parts.filter(part => part.instrument === "Guitar").map(part => part.id));
+            if (!guitarParts.size) return;
+            project.notes = (project.notes || []).map(note => guitarParts.has(String(note.part || parts[0].id))
+              ? SonoraInstruments.annotateInstrumentNotes("Guitar", [note], options)[0]
+              : note);
+          };
           const currentProject = current();
-          if (currentProject?.instrument === "Guitar") currentProject.notes = SonoraInstruments.annotateInstrumentNotes("Guitar", currentProject.notes, options);
+          reannotateGuitar(currentProject);
           const songProject = activeSongProject();
-          if (songProject && songProject.id !== currentProject?.id && songProject.instrument === "Guitar") songProject.notes = SonoraInstruments.annotateInstrumentNotes("Guitar", songProject.notes, options);
+          if (songProject && songProject.id !== currentProject?.id) reannotateGuitar(songProject);
           if (state.chordRound && !state.chordRound.answered) { state.chordRound.selected = []; state.chordRound.feedback = null; }
           persist();
           render();

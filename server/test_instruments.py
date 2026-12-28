@@ -137,6 +137,11 @@ class InstrumentFingeringTests(unittest.TestCase):
         self.assertIsNone(guitar_note_position(20))
         self.assertIsNone(guitar_note_position(110))
 
+    def test_guitar_top_note_e6_is_played_at_fret_24(self):
+        e6 = guitar_note_position(88)
+        self.assertEqual((e6["string"], e6["fret"]), (1, 24))
+        self.assertIsNone(guitar_note_position(88, max_fret=19))
+
     def test_guitar_clears_piano_fingers_and_sets_strings(self):
         notes = [_score_note("C4"), _score_note("D2"), _score_note("E2", string="2", fret=1, position=3)]
         updated = assign_guitar_fingering(notes)
@@ -172,6 +177,15 @@ class InstrumentFingeringTests(unittest.TestCase):
         self.assertIn("T", d5["keys"])
         self.assertIsNone(flute_fingering(59))
         self.assertIsNone(flute_fingering(97))
+        # High-register fingerings differ from the low octave shape.
+        self.assertEqual(flute_fingering(96)["keys"], ["L1", "L2", "L3", "G#", "R1"])
+        self.assertNotIn("T", flute_fingering(96)["keys"])
+        self.assertNotIn("Eb", flute_fingering(96)["keys"])
+        self.assertEqual(flute_fingering(91)["keys"], ["L1", "L2", "L3", "Eb"])
+        self.assertEqual(flute_fingering(94)["keys"], ["T", "R1"])
+        self.assertEqual(flute_fingering(95)["keys"], ["T", "L1", "L3"])
+        self.assertEqual(flute_fingering(89)["keys"], ["T", "L1", "L3", "R1", "Eb"])
+        self.assertEqual(flute_fingering(90)["keys"], ["T", "L1", "L3", "R3", "Eb"])
         notes = assign_flute_fingering([_score_note("C4"), _score_note("C8"), _score_note("bad")])
         self.assertEqual(notes[0]["finger"], "")
         self.assertEqual(notes[0]["string"], "")
@@ -209,6 +223,73 @@ class MusicXmlInstrumentTests(unittest.TestCase):
         self.assertEqual(score["instrument"], "Piano")
         self.assertEqual(score["notes"][1]["hand"], "L")
         self.assertTrue(all(note.get("string", "") == "" for note in score["notes"]))
+
+    def test_guitar_transpose_reads_written_pitch_as_sounding_pitch(self):
+        xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="3.1">
+  <part-list><score-part id="P1"><part-name>Guitar</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>480</divisions>
+        <time><beats>4</beats><beat-type>4</beat-type></time>
+        <transpose><diatonic>0</diatonic><chromatic>0</chromatic><octave-change>-1</octave-change></transpose>
+      </attributes>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>480</duration><type>quarter</type></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>480</duration><type>quarter</type></note>
+    </measure>
+  </part>
+</score-partwise>
+"""
+        score = parse_musicxml(xml, "fallback")
+        notes = score["notes"]
+        self.assertEqual(score["instrument"], "Guitar")
+        self.assertEqual([note["pitch"] for note in notes], ["C3", "E4"])
+        self.assertEqual([(note["string"], note["fret"]) for note in notes], [("5", 3), ("1", 0)])
+
+    def test_musicxml_ensemble_gives_each_part_its_own_instrument(self):
+        def part(identifier, measures):
+            return f'<part id="{identifier}"><measure number="1">{measures}</measure></part>'
+
+        def note(step, octave, duration=480):
+            return f'<note><pitch><step>{step}</step><octave>{octave}</octave></pitch><duration>{duration}</duration><type>quarter</type></note>'
+
+        xml = (
+            '<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><part-list>'
+            '<score-part id="P1"><part-name>Violin I</part-name></score-part>'
+            '<score-part id="P2"><part-name>Piano</part-name></score-part>'
+            '<score-part id="P3"><part-name>Voice</part-name></score-part>'
+            '</part-list>'
+            + part("P1", '<attributes><divisions>480</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' + note("C", 6))
+            + part("P2", '<attributes><divisions>480</divisions></attributes>' + note("C", 4) + '<note><pitch><step>D</step><alter>-1</alter><octave>3</octave></pitch><duration>480</duration><type>quarter</type><staff>2</staff></note>' + note("G", 4, 960))
+            + part("P3", '<attributes><divisions>480</divisions></attributes>' + note("E", 4))
+            + '</score-partwise>'
+        ).encode("utf-8")
+        score = parse_musicxml(xml, "fallback")
+        self.assertEqual(score["instrument"], "Violin")
+        self.assertEqual(
+            [(part["id"], part["instrument"], part["sound"]) for part in score["parts"]],
+            [("P1", "Violin", "Violin"), ("P2", "Piano", "Piano"), ("P3", "Other", "Piano")],
+        )
+        by_part = {}
+        for note in score["notes"]:
+            by_part.setdefault(note["part"], []).append(note)
+        violin = by_part["P1"][0]
+        self.assertEqual(violin["pitch"], "C6")
+        self.assertEqual(violin["hand"], "R")
+        self.assertEqual(violin["string"], "E")
+        self.assertEqual(violin["finger"], 4)
+        self.assertEqual(violin["position"], 1)
+        self.assertIn("1st position", violin["instrumentFingering"])
+        piano = by_part["P2"]
+        self.assertEqual({note["hand"] for note in piano}, {"L", "R"})
+        self.assertTrue(all(note["finger"] for note in piano))
+        self.assertTrue(all(note.get("string", "") == "" and note.get("fret") is None for note in piano))
+        other = by_part["P3"][0]
+        self.assertEqual(other["hand"], "R")
+        self.assertEqual(other["finger"], "")
+        self.assertEqual(other.get("instrumentFingering", ""), "")
+        self.assertEqual(other["fluteFingering"], [])
 
 
 class AutoTranscriptionTests(unittest.TestCase):
@@ -377,6 +458,50 @@ class InstrumentTranscriptionSettingsTests(unittest.TestCase):
                 other_score, _confidence = transcribe_audio(source, "Other test", tempo=120, meter="4/4", instrument="Other")
         self.assertEqual({note["pitch"] for note in guitar_score["notes"]}, {"E2", "E6"})
         self.assertEqual({note["pitch"] for note in other_score["notes"]}, {"D#2", "E2", "E6", "F6"})
+
+    def test_auto_transcription_falls_back_to_other_when_the_guess_holds_no_note(self):
+        events = [(0.0, 0.5, 43, 0.8, []), (0.5, 1.0, 48, 0.8, [])]
+        detection = {"instrument": "Flute", "leadInstrument": "Flute", "confidence": 0.8, "isMix": False}
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "low.wav"
+            source.write_bytes(b"wav")
+            probe = SimpleNamespace(returncode=1, stdout="", stderr="")
+            with patch.dict(sys.modules, _basic_pitch_modules(events)), patch(
+                "server.main._cached_basic_pitch_model", return_value=object()
+            ), patch("server.main.detect_instrument", return_value=detection), patch(
+                "server.main.subprocess.run", return_value=probe
+            ):
+                score, _confidence = transcribe_audio(source, "Low auto", tempo=120, meter="4/4", instrument="Auto")
+        self.assertEqual(score["instrument"], "Other")
+        self.assertEqual(score["playbackSound"], "Piano")
+        self.assertEqual({note["pitch"] for note in score["notes"]}, {"G2", "C3"})
+        self.assertTrue(any("Auto-detect first guessed Flute" in flag for flag in score["reviewFlags"]))
+
+    def test_tempo_estimate_uses_only_in_range_events(self):
+        events = [
+            (0.0, 0.2, 30, 0.8, []),
+            (1.0, 1.5, 72, 0.8, []),
+            (1.5, 2.0, 76, 0.8, []),
+            (2.0, 2.5, 79, 0.8, []),
+        ]
+        captured = []
+
+        def fake_tempo(event_dicts):
+            captured.append(list(event_dicts))
+            return (96, 0.9)
+
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "flute-tempo.wav"
+            source.write_bytes(b"wav")
+            probe = SimpleNamespace(returncode=1, stdout="", stderr="")
+            with patch.dict(sys.modules, _basic_pitch_modules(events)), patch(
+                "server.main._cached_basic_pitch_model", return_value=object()
+            ), patch("server.main.subprocess.run", return_value=probe), patch(
+                "server.main.estimate_tempo", side_effect=fake_tempo
+            ):
+                transcribe_audio(source, "Flute tempo", tempo=None, meter="4/4", instrument="Flute")
+        self.assertEqual(len(captured), 1)
+        self.assertEqual([entry["start"] for entry in captured[0]], [1.0, 1.5, 2.0])
 
     def test_flute_transcription_explains_when_every_note_is_out_of_range(self):
         events = [(0.0, 0.5, 43, 0.8, []), (0.5, 1.0, 48, 0.8, [])]

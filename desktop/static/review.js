@@ -79,11 +79,18 @@
     if (note.confidence != null && Number.isFinite(Number(note.confidence)) && Number(note.confidence) < threshold) {
       add(LOW_ACTIVATION_REASON);
     }
-    const instrument = options.instrument || "Piano";
-    const range = Array.isArray(options.range) ? options.range : null;
+    const instrument = typeof options.instrumentOf === "function"
+      ? (options.instrumentOf(note) || options.instrument || "Piano")
+      : (options.instrument || "Piano");
+    const range = typeof options.rangeOf === "function"
+      ? options.rangeOf(note)
+      : (Array.isArray(options.range) ? options.range : null);
     const midi = options.midiOf ? Number(options.midiOf(note.pitch)) : Number(options.midi);
-    if (range && Number.isFinite(midi) && (midi < range[0] || midi > range[1])) {
-      add(`Outside the ${String(instrument).toLowerCase()} range (${rangeLabel(instrument)})`);
+    if (Array.isArray(range) && Number.isFinite(midi) && (midi < range[0] || midi > range[1])) {
+      const label = typeof options.rangeLabelOf === "function"
+        ? (options.rangeLabelOf(note, instrument, range) || rangeLabel(instrument))
+        : rangeLabel(instrument);
+      add(`Outside the ${String(instrument).toLowerCase()} range (${label})`);
     }
     const bar = Number.isFinite(Number(options.barBeats)) ? Number(options.barBeats) : beatsPerBar(options.meter);
     if (

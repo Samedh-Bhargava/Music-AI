@@ -109,6 +109,69 @@ test("flagged notes cover low activation, out of range, exact duplicates, and ov
   assert.ok(flagged.every(item => item.reasons.length > 0));
 });
 
+test("each note is checked against its own part instrument and range", () => {
+  const project = {
+    instrument: "Piano",
+    meter: "4/4",
+    notes: [
+      { id: "p1", pitch: "C2", part: "P1", voice: "1", measure: 1, beat: 0, duration: 1, confidence: 0.9 },
+      { id: "p2", pitch: "C2", part: "P2", voice: "1", measure: 1, beat: 1, duration: 1, confidence: 0.9 },
+      { id: "p3", pitch: "C4", part: "P2", voice: "1", measure: 1, beat: 2, duration: 1, confidence: 0.9 }
+    ]
+  };
+  const instruments = { P1: "Piano", P2: "Flute" };
+  const flagged = Review.flaggedNotes(project, {
+    instrumentOf: note => instruments[note.part],
+    rangeOf: note => RANGES[instruments[note.part]],
+    midiOf,
+    meter: project.meter,
+    barBeats: 4
+  });
+  assert.deepEqual(flagged.map(item => item.note.id), ["p2"]);
+  assert.deepEqual(flagged[0].reasons, ["Outside the flute range (C4 to C7)"]);
+});
+
+test("a guitar capo range uses the shifted range label", () => {
+  const pitch = midi => `${NAMES[midi % 12]}${Math.floor(midi / 12) - 1}`;
+  const reasons = Review.noteReasons(
+    { id: "g", pitch: "F2", part: "P1", measure: 1, beat: 0, duration: 1, confidence: 0.9 },
+    {
+      instrumentOf: () => "Guitar",
+      rangeOf: () => [42, 90],
+      rangeLabelOf: (note, instrument, range) => `${pitch(range[0])} to ${pitch(range[1])}`,
+      midiOf,
+      meter: "4/4",
+      barBeats: 4
+    }
+  );
+  assert.deepEqual(reasons, ["Outside the guitar range (F#2 to F#6)"]);
+});
+
+test("review passes a note-list sorter so the Studio note table can render", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const app = fs.readFileSync(path.join(__dirname, "app.js"), "utf8");
+  const starts = [...app.matchAll(/function reviewedNotes\(project\) \{([\s\S]*?)\n      \}/g)].map(match => match[1]);
+  assert.equal(starts.length, 1);
+  assert.match(starts[0], /sort: notes => \[\.\.\.notes\]\.sort/);
+  assert.doesNotMatch(starts[0], /sort: sortedNotes/);
+  const project = {
+    instrument: "Guitar",
+    meter: "4/4",
+    notes: [
+      { id: "b", pitch: "E6", part: "P1", voice: "1", measure: 2, beat: 0, duration: 1 },
+      { id: "a", pitch: "E2", part: "P1", voice: "1", measure: 1, beat: 0, duration: 1 }
+    ]
+  };
+  const flagged = Review.flaggedNotes(project, {
+    sort: notes => [...notes].sort((a, b) => a.measure - b.measure),
+    midiOf,
+    meter: project.meter,
+    barBeats: 4
+  });
+  assert.deepEqual(flagged, []);
+});
+
 test("same pitch in two voices is not an exact duplicate", () => {
   const notes = [
     { id: "v1", pitch: "C4", part: "P1", voice: "1", measure: 1, beat: 0, duration: 2 },

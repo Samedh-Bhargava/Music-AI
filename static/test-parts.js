@@ -120,3 +120,16 @@ test("adding parts picks the next free id and counts notes per part", () => {
   assert.equal(stats[2].notes, 0);
   assert.ok(stats.every(part => part.audible));
 });
+
+test("a new part uses the score instrument when no instrument is given", () => {
+  const project = { instrument: "Guitar", playbackSound: "Guitar", parts: [], notes: [{ id: "a", pitch: "E2", part: "P1" }] };
+  ensureProjectParts(project);
+  const p2 = addPart(project);
+  assert.equal(p2.id, "P2");
+  assert.equal(p2.instrument, "Guitar");
+  assert.equal(p2.sound, "Guitar");
+  assert.equal(project.parts[0].instrument, "Guitar");
+  const fluteProject = { instrument: "Flute", playbackSound: "Flute", parts: [], notes: [] };
+  ensureProjectParts(fluteProject);
+  assert.equal(addPart(fluteProject).instrument, "Flute");
+});

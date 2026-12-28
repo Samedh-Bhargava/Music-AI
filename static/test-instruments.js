@@ -13,6 +13,7 @@ const {
   violinNotePosition,
   violinLabel,
   fluteFingering,
+  ANALYSIS_INSTRUMENTS,
   instrumentNoteInfo,
   annotateInstrumentNotes,
   guitarTabMeasures,
@@ -175,4 +176,40 @@ test("guitar note info labels string and fret and drops piano fingers", () => {
   const copied = annotateInstrumentNotes("Piano", piano);
   assert.equal(copied[0].finger, 2);
   assert.notEqual(copied[0], piano[0]);
+});
+
+test("guitar top note E6 is played at fret 24", () => {
+  const e6 = guitarNotePosition(88);
+  assert.equal(e6.string, 1);
+  assert.equal(e6.fret, 24);
+  assert.equal(guitarNotePosition(88, { maxFret: 19 }), null);
+  assert.equal(instrumentNoteInfo("Guitar", 88).label, "String 1 · fret 24");
+  const notes = annotateInstrumentNotes("Guitar", [{ pitch: "E6" }]);
+  assert.equal(notes[0].fret, 24);
+  assert.equal(notes[0].instrumentFingering, "String 1 · fret 24");
+});
+
+test("flute high register fingerings use the overblown keys", () => {
+  assert.deepEqual(fluteFingering(96).keys, ["L1", "L2", "L3", "G#", "R1"]);
+  assert.equal(fluteFingering(96).label, "L1 L2 L3 | R1 + G#");
+  assert.deepEqual(fluteFingering(91).keys, ["L1", "L2", "L3", "Eb"]);
+  assert.deepEqual(fluteFingering(94).keys, ["T", "R1"]);
+  assert.deepEqual(fluteFingering(95).keys, ["T", "L1", "L3"]);
+  assert.deepEqual(fluteFingering(89).keys, ["T", "L1", "L3", "R1", "Eb"]);
+  assert.deepEqual(fluteFingering(90).keys, ["T", "L1", "L3", "R3", "Eb"]);
+  assert.deepEqual(fluteFingering(88).keys, ["T", "L1", "L2", "R1", "R2", "Eb"]);
+  assert.deepEqual(fluteFingering(87).keys, ["T", "L1", "L2", "L3", "G#", "R1", "R2", "R3", "Eb"]);
+});
+
+test("analysis instruments include Other and leave Synth out of upload choices", () => {
+  assert.deepEqual(ANALYSIS_INSTRUMENTS, ["Auto", "Piano", "Guitar", "Violin", "Flute", "Other"]);
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const app = fs.readFileSync(path.join(__dirname, "app.js"), "utf8");
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(app, /ANALYSIS_INSTRUMENTS\.filter\(name => name !== "Auto"\)/);
+  assert.doesNotMatch(app, /id="song-instrument"><option value="Auto"[^\n]*PLAYBACK_SOUNDS\.map/);
+  assert.match(app, /state\.songAnalyzeInstrument = SonoraInstruments\.ANALYSIS_INSTRUMENTS\.includes\(input\.value\)/);
+  assert.match(html, /<b>Violin:<\/b> G3–G7\./);
+  assert.doesNotMatch(html, /G3–E7/);
 });

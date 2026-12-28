@@ -73,7 +73,7 @@ def guitar_open_midis(tuning: str | None = "standard", capo: int = 0) -> list[in
     return [value + capo_value for value in GUITAR_TUNINGS[key]["strings"]]
 
 
-def guitar_note_position(midi: int, tuning: str | None = "standard", capo: int = 0, max_fret: int = 19) -> dict[str, Any] | None:
+def guitar_note_position(midi: int, tuning: str | None = "standard", capo: int = 0, max_fret: int = 24) -> dict[str, Any] | None:
     """Choose a string and fret for one MIDI pitch. Lower frets win."""
     if midi < 0 or midi > 127:
         return None
@@ -216,7 +216,16 @@ FLUTE_SPECIAL: dict[int, list[str]] = {
     84: ["L1", "Eb"],               # C6
     85: ["Eb"],                     # C#6
     86: ["T", "L2", "L3", "R1", "R2", "R3"],  # D6
-    87: ["T", "L2", "L3", "R1", "R2", "R3", "Eb"],  # Eb6
+    87: ["T", "L1", "L2", "L3", "G#", "R1", "R2", "R3", "Eb"],  # Eb6
+    88: ["T", "L1", "L2", "R1", "R2", "Eb"],  # E6
+    89: ["T", "L1", "L3", "R1", "Eb"],  # F6
+    90: ["T", "L1", "L3", "R3", "Eb"],  # F#6
+    91: ["L1", "L2", "L3", "Eb"],  # G6, thumb off
+    92: ["L2", "L3", "G#", "Eb"],  # G#6, thumb off
+    93: ["T", "L2", "R1", "Eb"],  # A6
+    94: ["T", "R1"],  # Bb6
+    95: ["T", "L1", "L3"],  # B6
+    96: ["L1", "L2", "L3", "G#", "R1"],  # C7, thumb off, no Eb
 }
 
 PITCH_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
