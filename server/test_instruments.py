@@ -24,7 +24,8 @@ from server.instruments import (
     resolve_instrument,
     transcription_settings,
 )
-from server.main import parse_musicxml, transcribe_audio
+from server.config import NOTE_REVIEW_THRESHOLD
+from server.main import activation_word, parse_musicxml, transcribe_audio
 
 
 def _line(pitches, *, start=0.0, step=0.5, duration=0.45):
@@ -246,8 +247,12 @@ class AutoTranscriptionTests(unittest.TestCase):
             self.assertTrue(note["string"] in {"G", "D", "A", "E"} or note["instrumentFingering"] == "Outside the violin range")
 
 
-def _basic_pitch_modules(events, captured=None):
-    model_output = {"note": __import__("numpy").zeros((4, 88), dtype=float)}
+def _basic_pitch_modules(events, captured=None, activation=None):
+    if activation is None:
+        note_activation = __import__("numpy").zeros((4, 88), dtype=float)
+    else:
+        note_activation = __import__("numpy").full((200, 88), float(activation))
+    model_output = {"note": note_activation}
     basic_pitch = types.ModuleType("basic_pitch")
     basic_pitch.ICASSP_2022_MODEL_PATH = "fake-model"
     inference = types.ModuleType("basic_pitch.inference")
@@ -386,6 +391,39 @@ class InstrumentTranscriptionSettingsTests(unittest.TestCase):
                     transcribe_audio(source, "Low test", tempo=120, meter="4/4", instrument="Flute")
         self.assertIn("No notes were detected inside the Flute range (C4 to C7).", str(caught.exception))
         self.assertIn("Choose Auto or Other", str(caught.exception))
+
+
+class NoteReviewFlagTests(unittest.TestCase):
+    def test_activation_word_boundaries(self):
+        self.assertEqual(activation_word(0.8), "High")
+        self.assertEqual(activation_word(0.75), "High")
+        self.assertEqual(activation_word(0.6), "Medium")
+        self.assertEqual(activation_word(0.5), "Medium")
+        self.assertEqual(activation_word(0.49), "Check this")
+        self.assertEqual(activation_word(0.1), "Check this")
+        self.assertEqual(activation_word(None), "")
+
+    def test_review_threshold_is_one_setting(self):
+        self.assertEqual(NOTE_REVIEW_THRESHOLD, 0.45)
+
+    def test_transcribe_audio_flags_low_activation_with_a_reason_and_sets_plain_word(self):
+        events = [(0.0, 0.5, 72, 0.8, [])]
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "take.wav"
+            source.write_bytes(b"wav")
+            probe = SimpleNamespace(returncode=1, stdout="", stderr="")
+            for activation, word, flagged in ((0.8, "High", False), (0.6, "Medium", False), (0.3, "Check this", True), (0.45, "Check this", False)):
+                with patch.dict(sys.modules, _basic_pitch_modules(events, activation=activation)), patch(
+                    "server.main._cached_basic_pitch_model", return_value=object()
+                ), patch("server.main.subprocess.run", return_value=probe):
+                    score, confidence = transcribe_audio(source, "Take", tempo=120, meter="4/4", instrument="Piano")
+                self.assertEqual(confidence["word"], word)
+                self.assertEqual(confidence["reviewThreshold"], NOTE_REVIEW_THRESHOLD)
+                self.assertEqual(confidence["calibrated"], False)
+                self.assertNotIn("calibrated probability of correctness", confidence["description"])
+                self.assertIn("not a calibrated probability", confidence["description"])
+                self.assertEqual(score["notes"][0]["reviewReasons"], ["Low activation"] if flagged else [])
+                self.assertEqual(any("Some note activations are low" in flag for flag in score["reviewFlags"]), flagged)
 
 
 if __name__ == "__main__":

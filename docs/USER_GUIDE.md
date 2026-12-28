@@ -131,7 +131,7 @@ You can close the dialog or close the page while a job runs. When you come back,
 Studio is the editor for one score. From top to bottom it contains:
 
 - **Score heading**: the title, instrument pills (instrument, BPM, key, time signature, note count), and **Analyze another file**. A song project also shows **Song player & chords**.
-- **Analysis review** panel, for scores that came from a file: **Check the recognized notes before you export**. It shows counted notes, measures, tied notes, slurred notes, and a list of notes worth checking. Buttons: **Hide review** and **Show analysis review**. Click a note chip to jump to that note.
+- **Analysis review** panel, for scores that came from a file: **Check the recognized notes before you export**. It shows counted notes, measures, tied notes, slurred notes, and a list of notes worth checking. Each chip shows the note and its reason: **Low activation**, **Outside the ... range**, **Exact duplicate**, or **Extends past the bar line**. Buttons: **Hide review** and **Show analysis review**. Click a note chip to jump to that note.
 - **Score settings**: **Score title**, **Composer**, **Instrument** (Piano, Guitar, Violin, Flute, Other), **Tempo · BPM**, **Measures**, **Time**, and **Key**.
 - **Instrument guess** card, when the server guessed an instrument from audio or video. You can keep the guess or pick another instrument.
 - **Instrument parts** panel: each part has a name, an **Instrument**, a **Sound**, a **Mute** or **Muted** button, and a **Solo** or **Solo on** button. **＋ Add part** adds another part. Muted parts do not play, and solo wins over mute.
@@ -140,9 +140,9 @@ Studio is the editor for one score. From top to bottom it contains:
 - **Notation preview**: the score drawn in fixed-size measure boxes. The buttons are **Show note names** or **Show symbols**, **Fingers**, **Dynamics**, **Marks**, undo, redo, **−½** (transpose down), and **+½** (transpose up).
 - **Play & practice** deck: **▶ Play** or **■ Stop**, restart (**↺**), **Pause** or **Resume**, speed **0.5× / 0.75× / 1× / 1.25×**, playback sound **Piano / Guitar / Violin / Flute / Synth**, a volume slider, a progress bar, and a **Practice loop** strip with **From**, **To**, **Loop**, **Metronome**, **Count-in**, and **Tempo**.
 - **Pause** stops the sound and keeps your place. **Resume** continues from there. **■ Stop** resets playback to the start. A note that was already sounding when you pause is not played again on resume; the next note starts normally. Pause and Resume work with a loop, a count-in, and slower speeds such as 0.5×.
-- **Every note** table: edits for each note. Columns are **#**, **Pitch**, **Bar**, **Beat**, **Length**, **Articulation**, **Connect**, **Ornament**, **Part**, **Hand** (RH or LH on piano), the fingering column (Finger on piano, String / fret on guitar, String / finger on violin, Fingering on flute), **Dyn.**, **AI**, and a delete button. Uncertain notes are highlighted. Buttons below: **＋ Add note**, **＋ Chord tone**, **＋ Add measure**, **Squeeze overflow**, and rest buttons such as **＋ Quarter rest** and **＋ 4-bar rest**. Long lists use **Previous notes** and **Next notes**.
+- **Every note** table: edits for each note. Columns are **#**, **Pitch**, **Bar**, **Beat**, **Length**, **Articulation**, **Connect**, **Ornament**, **Part**, **Hand** (RH or LH on piano), the fingering column (Finger on piano, String / fret on guitar, String / finger on violin, Fingering on flute), **Dyn.**, **AI**, and a delete button. Flagged notes are highlighted and show their reason under the AI value. Buttons below: **＋ Add note**, **＋ Chord tone**, **＋ Add measure**, **Squeeze overflow**, and rest buttons such as **＋ Quarter rest** and **＋ 4-bar rest**. Long lists use **Previous notes** and **Next notes**.
 - **Chord chart**: estimated chord names by measure and beat.
-- **Analysis confidence**: the model score for audio files, the key estimate, and review flags. Sheet recognition has no calibrated score.
+- **Analysis confidence**: the model word for audio files (**High**, **Medium**, or **Check this**), the average note activation, the key estimate, and review flags. The word is a plain guide to how strongly the model heard the notes, not a calibrated probability. Sheet recognition has no calibrated score.
 - **Score checks**: advisory meter and instrument-range flags.
 
 The **Export** dialog has **Download score sheet (.svg)**, **Download MusicXML (.musicxml)**, **Download MIDI (.mid)**, **Download Sonora backup (.json)**, and **Print score / Save as PDF**.
@@ -198,7 +198,7 @@ Limits for a score upload: 100 MB by default, 20 PDF pages, and images up to 100
 3. Choose **Instrument**, or leave **Auto-detect**. Enter **Tempo · BPM** and **Time signature**, or keep **Auto-detect tempo and meter** ticked.
 4. Click **Transcribe performance**.
 5. Wait for the job. The first audio job is slower because the server loads the note model.
-6. Check the **Instrument guess** card, the **Analysis review** panel, the confidence card, and the notes. The average note activation is a hint, not a proof that a note is right.
+6. Check the **Instrument guess** card, the **Analysis review** panel, the confidence card, and the notes. Each flagged note gives its reason. The word **High**, **Medium**, or **Check this** and the average note activation are hints, not a proof that a note is right.
 
 Limits for audio: 100 MB and 15 minutes by default.
 
@@ -215,7 +215,7 @@ Limits for video: 100 MB and 15 minutes by default. The video must have a pictur
 
 ### 5.4 Correct wrong notes
 
-1. In Studio, look at **Analysis review**. Click a note chip to jump to that note. The **Note guide** shows the detail for the selected note.
+1. In Studio, look at **Analysis review**. Each chip shows why the note is flagged. Click a note chip to jump to that note. The **Note guide** shows the detail for the selected note.
 2. In the **Every note** table, change **Pitch**, **Bar**, **Beat**, **Length**, **Part**, **Hand**, or the fingering. Changes save as you type.
 3. Use **＋ Add note**, **＋ Chord tone**, or **＋ Add measure** when notes are missing. Use **＋ Quarter rest** and the other rest buttons for silent beats.
 4. Use **Show note names** if you prefer pitch names over note symbols.

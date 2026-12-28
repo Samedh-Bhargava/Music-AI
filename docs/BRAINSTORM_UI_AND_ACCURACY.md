@@ -169,6 +169,7 @@ Always remember the limits: Audiveris reads printed notation, not handwriting, a
 - **Files:** `server/main.py` (`_activation_for_note`, `transcribe_audio`, confidence payload), `server/config.py` (thresholds as settings), `static/app.js` (`uncertainNotes`, the review panel near line 1771, confidence cards), `eval/metrics.py` (calibration and flag precision and recall), `docs/USER_GUIDE.md` (what the labels mean).
 - **Smallest first version:** Add flag-reason text to existing review chips and expose the current 0.45 threshold in one place so tests can check which notes are flagged. Calibrate only after at least 50 labelled notes exist.
 - **What to measure:** on the labelled set, the share of flagged notes that are wrong (precision) and the share of wrong notes that are flagged (recall), plus a calibration score (Brier score or a simple reliability table) before and after calibration. A flag list that flags 40% of notes is not useful even with high recall; state a target such as at least 60% precision at a recall of at least 50% before shipping a new threshold.
+- **Status: first half built in Desktop 1.2.11.** One review threshold (`NOTE_REVIEW_THRESHOLD = 0.45` in `server/config.py`, sent to the browser), a one-line reason on every flagged note (`static/review.js`, review chips, note table, and server `reviewReasons`), and plain-word confidence card text (High, Medium, Check this) with no calibration claim. The labelled set and the precision and recall numbers are not started.
 
 ### ACC-6. One-click suggested fixes for common errors
 
@@ -339,6 +340,7 @@ Each item is small enough to finish and check before the next starts. Keep app c
 - **Scope:** Add a one-line reason to every flagged note ("low activation", "outside range", "measure too long", "exact duplicate"). Put the flag threshold in one settings value. Make the confidence card say what the number means in plain words. Do not claim calibration until labelled data exists.
 - **Also:** Start the labelled set: a small private folder with the owner's own recordings and marked wrong notes, and public-domain pages with known MusicXML. Never commit copyrighted material.
 - **Measure of success:** Every flag in the review panel and note table has a reason. On at least 50 labelled notes (from the eval cases or the owner's private set), record how many flagged notes are actually wrong and how many wrong notes are flagged. Publish those two numbers in the plan's next revision. A target for the next sprint is at least 60% precision at 50% recall; below that, retune thresholds before changing the model.
+- **Status: first half done in Desktop 1.2.11.** Flag reasons and one threshold (0.45) shipped; confidence card uses plain words and says it is not calibrated. Tests: 9 in `static/test-review.js`, 3 in `server/test_instruments.py`. The labelled set and the two published numbers remain for the next half; do not claim calibration before they exist.
 
 **What is hard and should not be promised**
 

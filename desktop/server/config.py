@@ -12,6 +12,12 @@ import os
 from dataclasses import dataclass
 from functools import lru_cache
 
+# Notes whose model activation is below this value are flagged for review.
+# This is the only place the review threshold is set. Analyze responses send it
+# to the browser as confidence.reviewThreshold, and transcriptions copy the
+# reason "Low activation" onto each flagged note.
+NOTE_REVIEW_THRESHOLD = 0.45
+
 
 def _env_flag(name: str, default: bool = False) -> bool:
     raw = os.getenv(name)

@@ -1,5 +1,40 @@
 # Changelog
 
+## Desktop 1.2.11 - Flag reasons, one review threshold, plain-word confidence (2026-12-27)
+
+- ACC-5 first half from `docs/BRAINSTORM_UI_AND_ACCURACY.md`. Every flagged
+  note now carries a one-line reason.
+- One review threshold: `NOTE_REVIEW_THRESHOLD = 0.45` in `server/config.py`.
+  `transcribe_audio` uses it for the low-activation review flag (the server
+  used 0.35 before) and for the new `reviewReasons` list on each note. Analyze
+  responses send it as `confidence.reviewThreshold`, and the browser reads
+  that value with 0.45 as the fallback for old saved scores.
+- New `static/review.js` (`window.SonoraReview`) builds the flag list. Reasons:
+  **Low activation** (below the threshold), **Outside the flute range (C4 to
+  C7)** style text from the score instrument range, **Exact duplicate** (same
+  part, voice, pitch, measure, and beat), and **Extends past the bar line**.
+  Two voices that share a pitch are not flagged as duplicates. The helper has
+  9 tests in `static/test-review.js`.
+- Review panel: each chip in "Notes worth checking" shows its reason, and the
+  list covers every flagged note, not only low activation. The Every note
+  table highlights flagged rows and shows the reason under the activation
+  value.
+- Confidence card: shows a plain word next to the average activation:
+  **High** at 0.75 or more, **Medium** at 0.5 or more, **Check this** below
+  0.5. The card text says the number is an average note activation and "not a
+  calibrated probability that a note is correct". The server `confidence`
+  object adds `word`, `reviewThreshold`, and a plain description; `calibrated`
+  stays `false`. No calibration is claimed, and no labelled-note precision or
+  recall is reported yet; that needs the labelled set in the second half of
+  ACC-5.
+- Tests: 3 new server tests in `server/test_instruments.py` (activation
+  words, one threshold value, flagged note with `reviewReasons` and payload
+  fields). `npm test` passes: JS 142/142, Python 162 OK (3 skipped), eval 14
+  OK.
+- Desktop version 1.2.11. Service worker cache is `sonora-shell-v29`;
+  `static/review.js` is in the app shell. Desktop files synced with
+  `node desktop/build/sync_web.js`.
+
 ## Desktop 1.2.10 - Instrument-aware audio transcription (2026-12-27)
 
 - ACC-3 from `docs/BRAINSTORM_UI_AND_ACCURACY.md`. `transcribe_audio` now reads

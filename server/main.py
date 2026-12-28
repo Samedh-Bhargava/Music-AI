@@ -30,7 +30,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 
 try:
-    from .config import Settings, get_settings, reset_settings_cache, resolve_bind
+    from .config import NOTE_REVIEW_THRESHOLD, Settings, get_settings, reset_settings_cache, resolve_bind
     from .jobs import JobHandle, QueueFullError, get_job_queue, reset_job_queue
     from .music_fidelity import estimate_key, estimate_meter, estimate_tempo, quantize_note, spell_midi_pitch
     from .instruments import (
@@ -60,7 +60,7 @@ try:
     from .subprocesses import SubprocessOutputTooLarge, SubprocessTimeout, run_guarded, tail_text
 except ImportError:  # Running as a script (desktop bundle or `python server/main.py`)
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from server.config import Settings, get_settings, reset_settings_cache, resolve_bind
+    from server.config import NOTE_REVIEW_THRESHOLD, Settings, get_settings, reset_settings_cache, resolve_bind
     from server.jobs import JobHandle, QueueFullError, get_job_queue, reset_job_queue
     from server.music_fidelity import estimate_key, estimate_meter, estimate_tempo, quantize_note, spell_midi_pitch
     from server.instruments import (
@@ -908,6 +908,17 @@ def _split_note_across_bars(
     return segments
 
 
+def activation_word(score: float | None) -> str:
+    """Plain-word guide for an average Basic Pitch note activation."""
+    if score is None:
+        return ""
+    if score >= 0.75:
+        return "High"
+    if score >= 0.5:
+        return "Medium"
+    return "Check this"
+
+
 def transcribe_audio(
     source: Path, title: str, tempo: int | None = None, meter: str | None = None, instrument: str = "Piano"
 ) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -1073,6 +1084,13 @@ def transcribe_audio(
             note["hand"] = "R"
             note["staffNumber"] = "1"
 
+    for note in final_notes:
+        reasons: list[str] = []
+        note_activation = note.get("confidence")
+        if note_activation is not None and float(note_activation) < NOTE_REVIEW_THRESHOLD:
+            reasons.append("Low activation")
+        note["reviewReasons"] = reasons
+
     highest_note_measure = max(note["measure"] for note in notes)
     duration_measure_count = 1
     if duration_seconds > 0:
@@ -1102,14 +1120,17 @@ def transcribe_audio(
             if key_confidence < 0.25 else []
         ) + (
             ["Some note activations are low; review those notes before exporting."]
-            if any(note.get("confidence") is not None and note["confidence"] < 0.35 for note in notes) else []
+            if any(note.get("reviewReasons") for note in final_notes) else []
         ),
     }
+    score_value = round(sum(activations) / len(activations), 4) if activations else None
     confidence = {
-        "score": round(sum(activations) / len(activations), 4) if activations else None,
+        "score": score_value,
+        "word": activation_word(score_value),
         "kind": "model-activation",
         "calibrated": False,
-        "description": "Mean Basic Pitch note activation; useful for prioritizing review, not a calibrated probability of correctness.",
+        "reviewThreshold": NOTE_REVIEW_THRESHOLD,
+        "description": "Average note activation. High, Medium, or Check this is a plain guide to how strongly the model heard the notes. It is not a calibrated probability that a note is correct.",
         "notesScored": len(activations),
     }
     return score, confidence
