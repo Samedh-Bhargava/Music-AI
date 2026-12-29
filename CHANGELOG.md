@@ -1,5 +1,14 @@
 # Changelog
 
+## Desktop 1.2.28 - Finished jobs expire while the server keeps running (2026-12-29)
+
+- Security audit fix: finished jobs were only swept on server shutdown, so a
+  job older than the retention period was still readable over HTTP until a
+  restart. Reading or cancelling a finished job past its retention period
+  now returns not found and frees the record. New submissions also sweep
+  finished jobs that are past retention.
+- Added a queue test in `server/test_phase1.py`.
+
 ## Desktop 1.2.27 - Job access fails closed when authentication is required (2026-12-29)
 
 - Security audit fix: the job read and cancel checks allowed any signed-in

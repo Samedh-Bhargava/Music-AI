@@ -117,6 +117,18 @@ class JobQueue:
         self._started = False
         await self.sweep_expired()
 
+    def _expire_if_needed(self, job: Job) -> bool:
+        """Drop a finished job whose retention time has passed."""
+        if job.stage not in TERMINAL_STAGES:
+            return False
+        finished = job.finished_at if job.finished_at is not None else job.created_at
+        if finished >= time.time() - self._settings.job_retention_seconds:
+            return False
+        self._jobs.pop(job.id, None)
+        self._handlers.pop(job.id, None)
+        self._cleanup_workdir(job)
+        return True
+
     # ------------------------------------------------------------------
     # Submission
     # ------------------------------------------------------------------
@@ -133,6 +145,7 @@ class JobQueue:
         upload can be saved while the HTTP request is still open). The queue
         owns cleanup in either case.
         """
+        await self.sweep_expired()
         async with self._lock:
             active = len(self._running) + self._pending.qsize()
             if active >= self._settings.analysis_queue_limit:
@@ -155,11 +168,16 @@ class JobQueue:
         return Path(tempfile.mkdtemp(prefix=f"sonora-job-{job_id[:8]}-"))
 
     def get(self, job_id: str) -> Job | None:
-        return self._jobs.get(job_id)
+        job = self._jobs.get(job_id)
+        if job is None:
+            return None
+        if self._expire_if_needed(job):
+            return None
+        return job
 
     def request_cancel(self, job_id: str) -> Job | None:
         """Ask a job to stop. Queued jobs are cancelled immediately."""
-        job = self._jobs.get(job_id)
+        job = self.get(job_id)
         if job is None:
             return None
         if job.stage in TERMINAL_STAGES:

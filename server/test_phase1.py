@@ -314,6 +314,25 @@ class JobQueueTests(unittest.IsolatedAsyncioTestCase):
         finally:
             await queue.stop()
 
+    async def test_expired_finished_job_disappears_without_shutdown(self):
+        settings = _settings(analysis_concurrency=1, job_retention_seconds=60)
+        queue = JobQueue(settings)
+        await queue.start()
+        try:
+            async def handler(handle):
+                return {"ok": True}
+
+            job = await queue.submit("audio", handler)
+            for _ in range(100):
+                if queue.get(job.id).stage == "completed":
+                    break
+                await asyncio.sleep(0.05)
+            queue.get(job.id).finished_at = time.time() - 61
+            self.assertIsNone(queue.get(job.id))
+            self.assertNotIn(job.id, queue._jobs)
+        finally:
+            await queue.stop()
+
     async def test_expired_jobs_are_swept(self):
         settings = _settings(analysis_concurrency=1, job_retention_seconds=60)
         queue = JobQueue(settings)
