@@ -1,5 +1,15 @@
 # Changelog
 
+## Desktop 1.2.20 - Flute guidance rows remove repeated labels (2026-12-29)
+
+- End-to-end feature audit fix: the flute guidance card printed the row label
+  twice, for example "Flute keys: Flute keys: T L1 L2 L3 ..." and "Keys to
+  cover: Cover these keys: ...". The card now strips a repeated label prefix,
+  and the flute key text lists the key names as the row value. The key names,
+  finger names, register text, and press or hold wording are unchanged.
+- Added `SonoraGuidance.stripLabelPrefix` with tests in
+  `static/test-guidance.js`.
+
 ## Desktop 1.2.19 - Part name follows a default instrument change (2026-12-29)
 
 - End-to-end feature audit fix: changing the score instrument from Piano to

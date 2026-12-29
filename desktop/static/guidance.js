@@ -470,7 +470,7 @@
       return {
         ...base,
         target: `Flute keys: ${fingering.label} · ${register} · sounds ${display.soundLabel}`,
-        fingerText: `Cover these keys: ${labels.join(", ")}`,
+        fingerText: labels.join(", "),
         handText: "Hold the flute with both hands: left hand on the left keys, right hand on the right keys",
         moveText: "",
         short: fingering.label,
@@ -780,8 +780,15 @@
     return map;
   }
 
+  function stripLabelPrefix(text, label) {
+    const value = String(text ?? "");
+    const prefix = `${String(label ?? "")}: `;
+    return prefix !== ": " && value.startsWith(prefix) ? value.slice(prefix.length) : value;
+  }
+
   return Object.freeze({
     FINGER_NAMES,
+    stripLabelPrefix,
     GUITAR_FINGER_NAMES,
     VIOLIN_FINGER_NAMES,
     FLUTE_KEY_LABELS,

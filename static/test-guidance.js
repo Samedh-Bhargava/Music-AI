@@ -10,7 +10,8 @@ const {
   analyzeTies,
   analyzeHandPositions,
   nextUp,
-  orderNumbers
+  orderNumbers,
+  stripLabelPrefix
 } = require("./guidance");
 
 test("piano guidance names the key, finger, hand position, and middle C", () => {
@@ -339,7 +340,9 @@ test("flute chords are given as an ordered arpeggio, not a simultaneous chord", 
   assert.match(info.actionText, /C4, E4, F4, A4/);
   assert.match(info.actionText, /Each lasts 1 beat \(1\.0 s at 60 bpm\)/);
   assert.equal(info.items[1].target.startsWith("Flute keys:"), true);
-  assert.equal(info.items[1].fingerText.startsWith("Cover these keys:"), true);
+  assert.equal(info.items[1].fingerText.startsWith("Cover these keys:"), false);
+  assert.match(info.items[1].fingerText, /left thumb, left index finger/);
+  assert.equal(describeNote("Flute", { pitch: "D5", duration: 1 }).fingerText.startsWith("Cover these keys:"), false);
 });
 
 test("guitar guidance uses an explicit string and fret when a chord shape supplies one", () => {
@@ -366,4 +369,11 @@ test("violin chords that share a string are arpeggiated with per-note string and
   assert.match(info.actionText, /D4, G4, B4/);
   assert.deepEqual(info.items.map(item => item.placement.string), ["D", "D", "A"]);
   assert.deepEqual(info.items.map(item => item.short), ["D open", "D f3", "A f1"]);
+});
+
+
+test("stripLabelPrefix removes a duplicated row label from guidance text", () => {
+  assert.equal(stripLabelPrefix("Flute keys: T L1 L2 L3 | R1 R2 R3", "Flute keys"), "T L1 L2 L3 | R1 R2 R3");
+  assert.equal(stripLabelPrefix("left thumb, left index finger", "Keys to cover"), "left thumb, left index finger");
+  assert.equal(stripLabelPrefix("Finger 1 (thumb) of the right hand", "Finger"), "Finger 1 (thumb) of the right hand");
 });
