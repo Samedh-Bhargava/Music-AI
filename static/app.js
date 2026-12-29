@@ -547,6 +547,10 @@
                 : "Not connected. Your current scores remain saved on this device.");
           status.classList.toggle("error", error);
         }
+        for (const name of ["cloud-sync", "cloud-sign-out"]) {
+          const button = document.querySelector(`[data-action="${name}"]`);
+          if (button) button.hidden = !state.cloud.user;
+        }
         updateAuthUi();
       }
       function readCloudConfig() {

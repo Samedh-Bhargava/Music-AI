@@ -1,5 +1,13 @@
 # Changelog
 
+## Desktop 1.2.17 - Hide cloud actions while signed out (2026-12-29)
+
+- End-to-end feature audit fix: the Account and cloud scores dialog showed
+  enabled "Sync now" and "Sign out" buttons even when no account was signed in.
+  Both buttons now stay hidden until an account is signed in. The sign-in,
+  create-account, and reset-password controls remain available.
+- Added a source-scan regression test in `static/test-feature-audit.js`.
+
 ## Desktop 1.2.16 - Pause and resume in the Practice section (2026-12-29)
 
 - End-to-end feature audit fix: the Practice section only offered Play and Stop,

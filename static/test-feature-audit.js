@@ -33,3 +33,8 @@ test("Practice section has a Pause and Resume control wired to playback state", 
   assert.match(app, /const sectionSessionActive = Boolean\(\(state\.playing && state\.playback\?\.context !== "song"\) \|\| state\.playbackPaused\)/);
   assert.match(app, /practiceStatus\.textContent = state\.playbackPaused \? "Paused"/);
 });
+
+test("cloud Sync now and Sign out buttons are hidden while signed out", () => {
+  assert.match(app, /for \(const name of \["cloud-sync", "cloud-sign-out"\]\)/);
+  assert.match(app, /if \(button\) button\.hidden = !state\.cloud\.user;/);
+});
