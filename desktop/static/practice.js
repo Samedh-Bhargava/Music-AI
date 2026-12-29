@@ -548,6 +548,16 @@
     return { elapsed: from, remaining, finished: remaining <= 0.02, musicStartAtOffset: countIn - from, events: keptEvents, clicks: keptClicks };
   }
 
+  // Keep the playhead inside the last beat of the range so the screen does
+  // not show the first beat of the next measure at the loop boundary.
+  function clampPlayheadBeat(beat, endBeat) {
+    const value = Number(beat);
+    const end = Number(endBeat);
+    if (!Number.isFinite(value)) return 0;
+    if (!Number.isFinite(end) || end <= 0) return Math.max(0, value);
+    return Math.min(Math.max(0, value), Math.max(0, end - 0.0001));
+  }
+
   return Object.freeze({
     NOTE_NAMES,
     FALLBACK_CHORDS,
@@ -577,6 +587,7 @@
     measureBreakdown,
     gradeFor,
     pausePosition,
-    resumeTimeline
+    resumeTimeline,
+    clampPlayheadBeat
   });
 });

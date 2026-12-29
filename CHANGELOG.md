@@ -1,5 +1,15 @@
 # Changelog
 
+## Desktop 1.2.21 - Loop playback stays on the loop end measure (2026-12-29)
+
+- End-to-end feature audit fix: at the boundary of a one-measure loop the
+  playback status flashed "Measure 2 - beat 1" even when the score has one
+  measure or the loop covers measure 1 only. The playhead beat is now clamped
+  to the last beat of the selected range, so the status stays on the loop end
+  measure until playback wraps.
+- Added `SonoraPractice.clampPlayheadBeat` with a test in
+  `static/test-practice.js`.
+
 ## Desktop 1.2.20 - Flute guidance rows remove repeated labels (2026-12-29)
 
 - End-to-end feature audit fix: the flute guidance card printed the row label

@@ -5093,7 +5093,7 @@
         }
         const elapsed = Math.max(0, rawElapsed);
         const musicTotal = playback.musicSeconds || playback.totalSeconds;
-        const beat = playback.startBeat + elapsed / playback.secondsPerBeat;
+        const beat = SonoraPractice.clampPlayheadBeat(playback.startBeat + elapsed / playback.secondsPerBeat, playback.endBeat);
         if (elapsed > musicTotal + .15) return;
         const measure = Math.max(1, Math.floor(beat / barBeats) + 1);
         const localBeat = Math.max(0, Math.min(barBeats - .0001, beat - (measure - 1) * barBeats));

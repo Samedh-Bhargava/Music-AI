@@ -241,7 +241,7 @@ test("coach session reports per-measure accuracy, skips, and wrong presses", () 
 });
 
 // Pause and resume helpers for the built-in player.
-const { pausePosition, resumeTimeline } = require("./practice.js");
+const { pausePosition, resumeTimeline, clampPlayheadBeat } = require("./practice.js");
 
 test("pausePosition clamps the playhead to the playback block", () => {
   assert.equal(pausePosition(12.5, 2, 30), 10.5);
@@ -317,4 +317,13 @@ test("pause and resume survive 0.5x speed and a looped section", () => {
   assert.deepEqual(timeline.events.map(event => event.id), ["bar2"]);
   assert.equal(Number(timeline.events[0].when.toFixed(3)), 0.4);
   assert.equal(timeline.finished, false);
+});
+
+
+test("the playhead beat stays in the last beat of the range at the loop boundary", () => {
+  assert.equal(clampPlayheadBeat(4, 4), 3.9999);
+  assert.equal(clampPlayheadBeat(2.5, 8), 2.5);
+  assert.equal(clampPlayheadBeat(9, 8), 7.9999);
+  assert.equal(clampPlayheadBeat(2, null), 2);
+  assert.equal(Math.floor(clampPlayheadBeat(4, 4) / 4) + 1, 1);
 });
