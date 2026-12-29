@@ -1,5 +1,15 @@
 # Changelog
 
+## Desktop 1.2.27 - Job access fails closed when authentication is required (2026-12-29)
+
+- Security audit fix: the job read and cancel checks allowed any signed-in
+  user to read or cancel a job whose stored owner id was empty while
+  authentication was required. The check now requires a signed-in user id
+  that matches the job owner in auth-required mode, and stays open for local
+  use when authentication is off.
+- Added `_job_access_allowed` and an HTTP-level test in `server/test_phase1.py`
+  for owner access, another user, and an unowned job.
+
 ## Desktop 1.2.26 - Song analysis rejects invalid archive item or track (2026-12-29)
 
 - Security audit fix: `/api/songs/analyze` queued a job for any identifier and

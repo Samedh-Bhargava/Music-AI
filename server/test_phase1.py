@@ -23,7 +23,7 @@ from fastapi.testclient import TestClient
 
 from server.config import Settings, format_duration_limit, format_size_limit, get_settings, reset_settings_cache
 from server.jobs import JobQueue, QueueFullError
-from server.main import app, ensure_safe_bind
+from server.main import app, current_user_id, ensure_safe_bind, require_authenticated_user
 from server.media import (
     MediaValidationError,
     check_content_signature,
@@ -438,6 +438,38 @@ class JobApiTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 413)
             finally:
                 reset_settings_cache()
+
+    def test_jobs_are_scoped_to_the_owner_and_unowned_jobs_are_hidden(self):
+        score = {"title": "Piece", "instrument": "Piano", "tempo": 120, "meter": "4/4", "key": "C major", "measureCount": 1, "notes": []}
+        app.dependency_overrides[require_authenticated_user] = lambda: None
+        try:
+            app.dependency_overrides[current_user_id] = lambda: "user-a"
+            with patch.dict(os.environ, {"SONORA_REQUIRE_AUTH": "true"}), patch(
+                "server.main.recognize_score", return_value=score
+            ), patch("server.main.check_content_signature"), patch("server.main.check_image_dimensions"):
+                with TestClient(app, raise_server_exceptions=False) as client:
+                    def upload():
+                        response = client.post(
+                            "/api/jobs",
+                            files={"file": ("page.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 32, "image/png")},
+                            data={"kind": "score"},
+                        )
+                        self.assertEqual(response.status_code, 200, response.text)
+                        return response.json()["id"]
+
+                    owned = upload()
+                    self.assertEqual(client.get(f"/api/jobs/{owned}").status_code, 200)
+                    app.dependency_overrides[current_user_id] = lambda: "user-b"
+                    self.assertEqual(client.get(f"/api/jobs/{owned}").status_code, 404)
+                    self.assertEqual(client.post(f"/api/jobs/{owned}/cancel").status_code, 404)
+                    app.dependency_overrides[current_user_id] = lambda: None
+                    unowned = upload()
+                    app.dependency_overrides[current_user_id] = lambda: "user-a"
+                    self.assertEqual(client.get(f"/api/jobs/{unowned}").status_code, 404)
+                    self.assertEqual(client.post(f"/api/jobs/{unowned}/cancel").status_code, 404)
+        finally:
+            app.dependency_overrides.pop(require_authenticated_user, None)
+            app.dependency_overrides.pop(current_user_id, None)
 
     def test_song_analyze_rejects_invalid_archive_identifier_or_track(self):
         with TestClient(app) as client:

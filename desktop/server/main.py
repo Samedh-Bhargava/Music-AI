@@ -1585,10 +1585,20 @@ async def create_job(
     return job.public()
 
 
+def _job_access_allowed(job: Any, user_id: str | None) -> bool:
+    """Check job ownership and fail closed when authentication is required."""
+    if job is None:
+        return False
+    auth_required = os.getenv("SONORA_REQUIRE_AUTH", "").casefold() in {"1", "true", "yes"}
+    if not auth_required:
+        return True
+    return bool(user_id) and job.user_id == user_id
+
+
 @app.get("/api/jobs/{job_id}", dependencies=[Depends(require_authenticated_user)])
 async def get_job(job_id: str, user_id: str | None = Depends(current_user_id)) -> dict[str, Any]:
     job = get_job_queue().get(job_id)
-    if job is None or (user_id and job.user_id and job.user_id != user_id):
+    if not _job_access_allowed(job, user_id):
         raise HTTPException(status_code=404, detail="That job was not found. It may have expired.")
     return job.public()
 
@@ -1597,7 +1607,7 @@ async def get_job(job_id: str, user_id: str | None = Depends(current_user_id)) -
 async def cancel_job(job_id: str, user_id: str | None = Depends(current_user_id)) -> dict[str, Any]:
     queue = get_job_queue()
     job = queue.get(job_id)
-    if job is None or (user_id and job.user_id and job.user_id != user_id):
+    if not _job_access_allowed(job, user_id):
         raise HTTPException(status_code=404, detail="That job was not found. It may have expired.")
     job = queue.request_cancel(job_id)
     assert job is not None
