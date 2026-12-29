@@ -1,5 +1,22 @@
 # Changelog
 
+## Desktop 1.2.18 - Cancel stops the running OMR process (2026-12-29)
+
+- End-to-end feature audit fix: Cancel on an OMR job marked the job cancelled
+  only after Audiveris exited, which took about 30 seconds, and the process
+  kept running in the meantime. Job records now carry a cancel event. Score
+  recognition passes it to the guarded subprocess runner, which starts the
+  tool in its own process group and stops the group on cancel with SIGTERM
+  first and SIGKILL after a one second grace period. The cancel endpoint and
+  job status report `cancelled` at once, and the worker removes the job
+  working directory after the process group exits.
+- Added `server/test_phase1.py` tests: a queue test with a long fake job and
+  child process that checks both processes are gone and the temp folder is
+  removed, and an HTTP test that cancels a running score job and checks the
+  cancel response and job status are `cancelled` and the worker is gone.
+- Browser check: Cancel during a PDF OMR run showed "The analysis was
+  cancelled." in about 1.2 seconds, and no Audiveris or Java process remained.
+
 ## Docs - Feature paths and practice controls (2026-12-29)
 
 - README now points YouTube download/transcription to the **Songs** screen

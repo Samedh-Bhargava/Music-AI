@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import shutil
 import tempfile
+import threading
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -21,6 +22,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from .config import Settings, get_settings
+from .subprocesses import SubprocessCancelled
 
 STAGE_QUEUED = "queued"
 STAGE_RUNNING = "running"
@@ -48,6 +50,7 @@ class Job:
     result: dict[str, Any] | None = None
     error: dict[str, str] | None = None
     cancel_requested: bool = False
+    cancel_event: threading.Event = field(default_factory=threading.Event, repr=False)
     workdir: Path | None = None
     user_id: str | None = None
 
@@ -161,11 +164,17 @@ class JobQueue:
             return None
         if job.stage in TERMINAL_STAGES:
             return job
+        was_queued = job.stage == STAGE_QUEUED
         job.cancel_requested = True
-        if job.stage == STAGE_QUEUED:
-            job.stage = STAGE_CANCELLED
-            job.message = "Cancelled before it started."
-            job.finished_at = time.time()
+        # Wake any running tool (for example Audiveris) so it stops now.
+        job.cancel_event.set()
+        # Report the job as cancelled at once. The worker still stops the
+        # tool and removes the working directory, then finishes the job.
+        job.stage = STAGE_CANCELLED
+        job.message = "Cancelled before it started." if was_queued else "Cancelled."
+        job.error = {"code": "cancelled", "message": "The analysis was cancelled."}
+        job.finished_at = time.time()
+        if was_queued:
             self._cleanup_workdir(job)
         return job
 
@@ -210,7 +219,7 @@ class JobQueue:
                     job.percent = 100
                     job.message = "Finished."
                     job.result = result
-                job.finished_at = time.time()
+                job.finished_at = job.finished_at or time.time()
             except asyncio.CancelledError:
                 job = self._jobs.get(job_id)
                 if job is not None and job.stage not in TERMINAL_STAGES:
@@ -222,13 +231,19 @@ class JobQueue:
             except Exception as error:  # noqa: BLE001 - surface any failure to the caller
                 job = self._jobs.get(job_id)
                 if job is not None:
-                    job.stage = STAGE_FAILED
-                    job.message = "Analysis failed."
-                    job.error = {
-                        "code": "analysis_failed",
-                        "message": str(error)[:2000] or "The analysis failed unexpectedly.",
-                    }
-                    job.finished_at = time.time()
+                    if job.cancel_requested or isinstance(error, SubprocessCancelled):
+                        job.stage = STAGE_CANCELLED
+                        job.message = "Cancelled."
+                        job.error = {"code": "cancelled", "message": "The analysis was cancelled."}
+                        job.finished_at = job.finished_at or time.time()
+                    else:
+                        job.stage = STAGE_FAILED
+                        job.message = "Analysis failed."
+                        job.error = {
+                            "code": "analysis_failed",
+                            "message": str(error)[:2000] or "The analysis failed unexpectedly.",
+                        }
+                        job.finished_at = time.time()
             finally:
                 async with self._lock:
                     self._running.discard(job_id)
@@ -284,6 +299,10 @@ class JobHandle:
     @property
     def cancelled(self) -> bool:
         return self._job.cancel_requested
+
+    @property
+    def cancel_event(self) -> threading.Event:
+        return self._job.cancel_event
 
     def update(self, stage: str, percent: int, message: str, eta_seconds: float | None = None) -> None:
         """Publish a progress update for the job."""

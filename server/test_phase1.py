@@ -12,7 +12,9 @@ import asyncio
 import json
 import os
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -37,6 +39,33 @@ def _settings(**overrides) -> Settings:
     values = {field: getattr(base, field) for field in base.__dataclass_fields__}
     values.update(overrides)
     return Settings(**values)
+
+
+def _process_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+        if stat.rsplit(")", 1)[-1].split()[0] == "Z":
+            return False
+    except OSError:
+        pass
+    return True
+
+
+def _long_job_script(pid_path: Path) -> str:
+    # The parent starts a child so the test checks that the whole process
+    # group is killed, as with the Audiveris launcher and its Java process.
+    return (
+        "import os, subprocess, sys, time; "
+        "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
+        f"open({str(pid_path)!r}, 'w').write(f'{{os.getpid()}} {{child.pid}}'); "
+        "time.sleep(60)"
+    )
 
 
 class SettingsTests(unittest.TestCase):
@@ -232,6 +261,44 @@ class JobQueueTests(unittest.IsolatedAsyncioTestCase):
         finally:
             await queue.stop()
 
+    async def test_cancel_running_job_kills_process_group_and_cleans_workdir(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = _settings(analysis_concurrency=1, analysis_queue_limit=10, job_temp_root=directory)
+            queue = JobQueue(settings)
+            await queue.start()
+            try:
+                pid_path = Path(directory) / "pids.txt"
+
+                async def long_job(handle):
+                    return await asyncio.to_thread(
+                        run_guarded,
+                        [sys.executable, "-c", _long_job_script(pid_path)],
+                        timeout=60,
+                        cwd=handle.workdir,
+                        cancel_event=handle.cancel_event,
+                    )
+
+                job = await queue.submit("score", long_job)
+                for _ in range(100):
+                    if pid_path.is_file() and pid_path.read_text().strip():
+                        break
+                    await asyncio.sleep(0.05)
+                pids = [int(value) for value in pid_path.read_text().split()]
+                self.assertEqual(len(pids), 2)
+                cancelled = queue.request_cancel(job.id)
+                self.assertEqual(cancelled.stage, "cancelled")
+                self.assertTrue(cancelled.cancel_requested)
+                for _ in range(100):
+                    if not any(_process_alive(pid) for pid in pids) and queue.get(job.id).workdir is None:
+                        break
+                    await asyncio.sleep(0.05)
+                self.assertEqual(queue.get(job.id).stage, "cancelled")
+                self.assertIsNone(queue.get(job.id).workdir)
+                self.assertFalse((Path(directory) / job.id).exists())
+                self.assertFalse(any(_process_alive(pid) for pid in pids), f"process still running: {pids}")
+            finally:
+                await queue.stop()
+
     async def test_queue_full_is_rejected(self):
         settings = _settings(analysis_concurrency=1, analysis_queue_limit=1)
         queue = JobQueue(settings)
@@ -301,6 +368,47 @@ class JobApiTests(unittest.TestCase):
                 self.assertEqual(current["stage"], "completed", json.dumps(current))
                 self.assertEqual(current["result"]["score"]["title"], "Piece")
                 self.assertEqual(current["result"]["source"]["filename"], "piece.wav")
+
+    def test_cancel_running_job_over_http_reports_cancelled_and_kills_worker(self):
+        with tempfile.TemporaryDirectory() as directory:
+            pid_path = Path(directory) / "pids.txt"
+
+            def fake_recognize(source, fallback_title, settings=None, workdir=None, cancel_event=None):
+                run_guarded(
+                    [sys.executable, "-c", _long_job_script(pid_path)],
+                    timeout=60,
+                    cwd=workdir,
+                    cancel_event=cancel_event,
+                )
+                return {}
+
+            with patch("server.main.recognize_score", side_effect=fake_recognize), patch(
+                "server.main.check_content_signature"
+            ), patch("server.main.check_image_dimensions"):
+                with TestClient(app, raise_server_exceptions=False) as client:
+                    created = client.post(
+                        "/api/jobs",
+                        files={"file": ("page.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 32, "image/png")},
+                        data={"kind": "score"},
+                    )
+                    self.assertEqual(created.status_code, 200, created.text)
+                    job_id = created.json()["id"]
+                    for _ in range(100):
+                        if pid_path.is_file() and pid_path.read_text().strip():
+                            break
+                        time.sleep(0.05)
+                    pids = [int(value) for value in pid_path.read_text().split()]
+                    self.assertEqual(len(pids), 2)
+                    cancelled = client.post(f"/api/jobs/{job_id}/cancel")
+                    self.assertEqual(cancelled.status_code, 200, cancelled.text)
+                    self.assertEqual(cancelled.json()["stage"], "cancelled")
+                    self.assertEqual(client.get(f"/api/jobs/{job_id}").json()["stage"], "cancelled")
+                    for _ in range(100):
+                        if not any(_process_alive(pid) for pid in pids):
+                            break
+                        time.sleep(0.05)
+                    self.assertFalse(any(_process_alive(pid) for pid in pids), f"process still running: {pids}")
+                    self.assertEqual(client.get(f"/api/jobs/{job_id}").json()["stage"], "cancelled")
 
     def test_unknown_job_returns_404(self):
         with TestClient(app) as client:

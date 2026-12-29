@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zipfile
 from collections.abc import AsyncIterator
@@ -58,7 +59,7 @@ try:
         check_upload_size,
         check_video_streams,
     )
-    from .subprocesses import SubprocessOutputTooLarge, SubprocessTimeout, run_guarded, tail_text
+    from .subprocesses import SubprocessCancelled, SubprocessOutputTooLarge, SubprocessTimeout, run_guarded, tail_text
 except ImportError:  # Running as a script (desktop bundle or `python server/main.py`)
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     from server.config import NOTE_REVIEW_THRESHOLD, Settings, get_settings, reset_settings_cache, resolve_bind
@@ -89,7 +90,7 @@ except ImportError:  # Running as a script (desktop bundle or `python server/mai
         check_upload_size,
         check_video_streams,
     )
-    from server.subprocesses import SubprocessOutputTooLarge, SubprocessTimeout, run_guarded, tail_text
+    from server.subprocesses import SubprocessCancelled, SubprocessOutputTooLarge, SubprocessTimeout, run_guarded, tail_text
 
 
 def parse_args(argv: list[str] | None = None):
@@ -649,7 +650,13 @@ def _audiveris_command() -> str:
     )
 
 
-def recognize_score(source: Path, fallback_title: str, settings: Settings | None = None, workdir: Path | None = None) -> dict[str, Any]:
+def recognize_score(
+    source: Path,
+    fallback_title: str,
+    settings: Settings | None = None,
+    workdir: Path | None = None,
+    cancel_event: threading.Event | None = None,
+) -> dict[str, Any]:
     command = _audiveris_command()
     settings = settings or get_settings()
     temporary = None
@@ -671,7 +678,10 @@ def recognize_score(source: Path, fallback_title: str, settings: Settings | None
                 cwd=workdir,
                 output_limit_bytes=settings.subprocess_output_limit_bytes,
                 check=False,
+                cancel_event=cancel_event,
             )
+        except SubprocessCancelled:
+            raise
         except SubprocessTimeout as error:
             raise RuntimeError(
                 f"Score recognition timed out after {int(settings.audiveris_timeout_seconds)} seconds. "
@@ -1474,7 +1484,7 @@ def _job_error(message: str, status_code: int = 422) -> HTTPException:
 async def _run_score_job(handle: JobHandle, path: Path, title: str, filename: str | None = None) -> dict[str, Any]:
     settings = get_settings()
     handle.update("running", 10, "Reading the page and finding the notation.")
-    score = await run_in_threadpool(recognize_score, path, title, settings, handle.workdir)
+    score = await run_in_threadpool(recognize_score, path, title, settings, handle.workdir, handle.cancel_event)
     handle.update("running", 90, "Turning the recognition into an editable score.")
     return {
         "score": score,
