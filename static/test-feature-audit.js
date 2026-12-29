@@ -1,0 +1,21 @@
+"use strict";
+
+// Source-level regression checks for UI behaviour fixed during the
+// end-to-end feature audit. The app has no DOM test runner, so these checks
+// lock the wiring that the browser tests exercised.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const app = fs.readFileSync(path.join(__dirname, "app.js"), "utf8");
+const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+
+test("auto-detect tempo and meter is hidden on the score tab and shown for audio and video", () => {
+  assert.match(html, /<label class="analysis-check setting-wide"><input id="analysis-auto-detect"/);
+  assert.match(app, /function updateAnalysisKindUi\(\)/);
+  assert.match(app, /autoLabel\.hidden = input\.value === "score"/);
+  assert.match(app, /if \(auto && input\.value === "score"\) \{\s*auto\.checked = false;/);
+  assert.match(app, /if \(input\.id === "analysis-kind"\) \{\s*updateAnalysisKindUi\(\);/);
+  assert.match(app, /else \{\s*updateAnalysisKindUi\(\);\s*\}\s*openDialog\("analysis-dialog"\);/);
+});

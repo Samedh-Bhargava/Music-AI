@@ -923,6 +923,35 @@
         button.disabled = state.analysisRunning || Boolean(authHelpers().signInNotice(state.apiHealth, state.cloud));
         button.textContent = $("#analysis-kind")?.value === "score" ? "Analyze score" : "Transcribe performance";
       }
+      // The tempo and meter fields only apply to audio and video. A score
+      // image keeps the timing stored in the score itself.
+      function updateAnalysisKindUi() {
+        const input = $("#analysis-kind");
+        if (!input) return;
+        const auto = $("#analysis-auto-detect");
+        const autoLabel = auto?.closest("label.analysis-check");
+        if (autoLabel) autoLabel.hidden = input.value === "score";
+        if (auto && input.value === "score") {
+          auto.checked = false;
+          for (const field of [$("#analysis-tempo"), $("#analysis-meter")]) {
+            if (field) { field.disabled = false; field.closest("label")?.classList.remove("is-muted"); }
+          }
+        }
+        $$(".kind-tab").forEach(tab => tab.classList.toggle("active", tab.dataset.kind === input.value));
+        const fileInput = $("#analysis-file");
+        if (fileInput) {
+          fileInput.value = "";
+          fileInput.accept = input.value === "score" ? "image/*,.pdf,.xml,.musicxml" : input.value === "video" ? "video/*,.mp4,.mov,.m4v,.mkv,.webm,.avi" : "audio/*,.wav,.mp3,.m4a,.flac,.ogg,.aiff,.aif";
+        }
+        const fileLabel = $("#analysis-file-label");
+        if (fileLabel) fileLabel.textContent = input.value === "score" ? "Choose score image, PDF, or MusicXML" : input.value === "video" ? "Choose video file" : "Choose audio file";
+        const hint = $("#analysis-file-hint");
+        if (hint) hint.textContent = input.value === "score" ? "PNG, JPG, PDF, MusicXML · printed notation works best" : input.value === "video" ? "MP4, MOV, M4V, MKV, WebM, AVI · audio is extracted locally" : "WAV, MP3, M4A, FLAC, OGG, AIFF · one clear instrument works best";
+        const runButton = document.querySelector('[data-action="run-analysis"]');
+        if (runButton) runButton.textContent = input.value === "score" ? "Analyze score" : "Transcribe performance";
+        const error = $("#analysis-error");
+        if (error) error.textContent = "";
+      }
       function setAnalysisProgress(job, options = {}) {
         const wrap = $("#analysis-progress");
         const bar = $("#analysis-progress-bar");
@@ -5268,6 +5297,8 @@
             if (name !== "open-analysis") {
               $("#analysis-kind").value = name === "open-video-analysis" ? "video" : "audio";
               $("#analysis-kind").dispatchEvent(new Event("change", { bubbles: true }));
+            } else {
+              updateAnalysisKindUi();
             }
             openDialog("analysis-dialog");
             $("#analysis-auto-detect")?.dispatchEvent(new Event("change", { bubbles: true }));
@@ -5513,14 +5544,7 @@
           return;
         }
         if (input.id === "analysis-kind") {
-          $$(".kind-tab").forEach(tab => tab.classList.toggle("active", tab.dataset.kind === input.value));
-          $("#analysis-file").value = "";
-          $("#analysis-file").accept = input.value === "score" ? "image/*,.pdf,.xml,.musicxml" : input.value === "video" ? "video/*,.mp4,.mov,.m4v,.mkv,.webm,.avi" : "audio/*,.wav,.mp3,.m4a,.flac,.ogg,.aiff,.aif";
-          $("#analysis-file-label").textContent = input.value === "score" ? "Choose score image, PDF, or MusicXML" : input.value === "video" ? "Choose video file" : "Choose audio file";
-          const hint = $("#analysis-file-hint");
-          if (hint) hint.textContent = input.value === "score" ? "PNG, JPG, PDF, MusicXML · printed notation works best" : input.value === "video" ? "MP4, MOV, M4V, MKV, WebM, AVI · audio is extracted locally" : "WAV, MP3, M4A, FLAC, OGG, AIFF · one clear instrument works best";
-          document.querySelector('[data-action="run-analysis"]').textContent = input.value === "score" ? "Analyze score" : "Transcribe performance";
-          $("#analysis-error").textContent = "";
+          updateAnalysisKindUi();
           return;
         }
         if (input.matches("[data-note-field]")) {

@@ -1,5 +1,14 @@
 # Changelog
 
+## Desktop 1.2.14 - Analyze timing controls follow the input type (2026-12-29)
+
+- End-to-end feature audit fix: the Analyze dialog showed the "Auto-detect tempo
+  and meter" checkbox on the Score tab, where tempo and meter are not used for
+  score images. The checkbox and its hint now appear only for Audio and Video.
+  Opening the Score tab clears auto-detect and enables the manual tempo and
+  meter fields, so a score run never sends a stale auto-detect setting.
+- Added `static/test-feature-audit.js` to the JS test command.
+
 ## Desktop 1.2.13 - Sheet photo and low-resolution preprocessing (ACC-1) (2026-12-29)
 
 - ACC-1 from `docs/BRAINSTORM_UI_AND_ACCURACY.md`. Public-domain sheet page cases
