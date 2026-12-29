@@ -38,3 +38,13 @@ test("cloud Sync now and Sign out buttons are hidden while signed out", () => {
   assert.match(app, /for \(const name of \["cloud-sync", "cloud-sign-out"\]\)/);
   assert.match(app, /if \(button\) button\.hidden = !state\.cloud\.user;/);
 });
+
+test("opening Analyze keeps an expired job message and its Retry button", () => {
+  const start = app.indexOf("function updateAnalysisKindUi()");
+  const end = app.indexOf("function setAnalysisProgress(", start);
+  const fn = app.slice(start, end);
+  assert.ok(start > 0 && end > start);
+  assert.doesNotMatch(fn, /analysis-error/);
+  assert.match(app, /if \(input\.id === "analysis-kind"\) \{\s*updateAnalysisKindUi\(\);\s*hideAnalysisRetry\(\);/);
+  assert.match(app, /if \(name !== "open-analysis"\) \{\s*\$\("#analysis-kind"\)\.value = name === "open-video-analysis" \? "video" : "audio";/);
+});

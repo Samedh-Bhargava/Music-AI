@@ -1,5 +1,13 @@
 # Changelog
 
+## Desktop 1.2.22 - Expired job message stays visible with Retry (2026-12-29)
+
+- End-to-end feature audit fix: after reopening Analyze for a saved job that
+  expired on the server, the Retry button appeared but the error text was
+  empty. Opening the dialog no longer clears the error. Changing the input
+  type clears the old error and hides its Retry button.
+- Added a source-level regression test in `static/test-feature-audit.js`.
+
 ## Desktop 1.2.21 - Loop playback stays on the loop end measure (2026-12-29)
 
 - End-to-end feature audit fix: at the boundary of a one-measure loop the

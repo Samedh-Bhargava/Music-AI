@@ -953,8 +953,6 @@
         if (hint) hint.textContent = input.value === "score" ? "PNG, JPG, PDF, MusicXML · printed notation works best" : input.value === "video" ? "MP4, MOV, M4V, MKV, WebM, AVI · audio is extracted locally" : "WAV, MP3, M4A, FLAC, OGG, AIFF · one clear instrument works best";
         const runButton = document.querySelector('[data-action="run-analysis"]');
         if (runButton) runButton.textContent = input.value === "score" ? "Analyze score" : "Transcribe performance";
-        const error = $("#analysis-error");
-        if (error) error.textContent = "";
       }
       function setAnalysisProgress(job, options = {}) {
         const wrap = $("#analysis-progress");
@@ -5557,6 +5555,9 @@
         }
         if (input.id === "analysis-kind") {
           updateAnalysisKindUi();
+          hideAnalysisRetry();
+          const analysisError = $("#analysis-error");
+          if (analysisError) analysisError.textContent = "";
           return;
         }
         if (input.matches("[data-note-field]")) {
