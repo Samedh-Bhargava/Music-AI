@@ -1910,13 +1910,13 @@ async def download_youtube(
     if not settings.ytdlp_enabled:
         raise HTTPException(status_code=503, detail="YouTube downloading is turned off on this Sonora server. Upload the audio or video file instead.")
     try:
-        _validated_youtube_video_id(url)
+        _video_id, canonical = _validated_youtube_video_id(url)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     temporary = tempfile.TemporaryDirectory(prefix="sonora-youtube-download-")
     directory = Path(temporary.name)
     try:
-        downloaded, _ = await run_in_threadpool(_download_authorized_youtube, url, directory, True, settings)
+        downloaded, _ = await run_in_threadpool(_download_authorized_youtube, canonical, directory, True, settings)
     except (ValueError, RuntimeError) as error:
         temporary.cleanup()
         raise HTTPException(status_code=422 if isinstance(error, ValueError) else 503, detail=str(error)) from error

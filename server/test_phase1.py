@@ -439,6 +439,29 @@ class JobApiTests(unittest.TestCase):
             finally:
                 reset_settings_cache()
 
+    def test_youtube_download_passes_canonical_url_to_ytdlp(self):
+        calls = []
+
+        def fake_download(url, directory, video, settings=None):
+            calls.append((url, video))
+            path = Path(directory) / "source.mp4"
+            path.write_bytes(b"fake-mp4")
+            return path, "3.0"
+
+        with patch.dict(os.environ, {"SONORA_ENABLE_YTDLP": "1"}):
+            reset_settings_cache()
+            try:
+                with patch("server.main._download_authorized_youtube", side_effect=fake_download):
+                    with TestClient(app) as client:
+                        response = client.post(
+                            "/api/youtube/download",
+                            data={"url": "https://youtu.be/dQw4w9WgXcQ?t=42&list=PL1", "authorized": "true"},
+                        )
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(calls, [("https://www.youtube.com/watch?v=dQw4w9WgXcQ", True)])
+            finally:
+                reset_settings_cache()
+
     def test_youtube_download_is_off_by_default(self):
         with TestClient(app) as client:
             response = client.post(

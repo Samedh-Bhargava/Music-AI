@@ -1,5 +1,13 @@
 # Changelog
 
+## Desktop 1.2.25 - YouTube download passes the validated canonical URL (2026-12-29)
+
+- Security audit fix: `/api/youtube/download` validated the submitted YouTube
+  URL but passed the original string to yt-dlp. It now downloads the
+  canonical `https://www.youtube.com/watch?v=<id>` URL, as transcription
+  already did, so query extras or alternate URL forms do not reach yt-dlp.
+- Added a regression test in `server/test_phase1.py`.
+
 ## Desktop 1.2.24 - Static file paths with null bytes return 404 (2026-12-29)
 
 - Security audit fix: a raw request for `/static/%00` raised an unhandled
