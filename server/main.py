@@ -49,7 +49,7 @@ try:
     from .fingering import apply_fingering, recommend_fingering
     from .score_preprocessing import preprocess_score_image, profile_summary
     from .tooling import tool_available, tool_executable
-    from .songs import archive_song_tracks, chord_timeline, download_archive_track, search_archive_songs
+    from .songs import ARCHIVE_AUDIO_EXTENSIONS, ARCHIVE_IDENTIFIER, archive_song_tracks, chord_timeline, download_archive_track, search_archive_songs
     from .media import (
         MediaValidationError,
         check_content_signature,
@@ -80,7 +80,7 @@ except ImportError:  # Running as a script (desktop bundle or `python server/mai
     from server.fingering import apply_fingering, recommend_fingering
     from server.score_preprocessing import preprocess_score_image, profile_summary
     from server.tooling import tool_available, tool_executable
-    from server.songs import archive_song_tracks, chord_timeline, download_archive_track, search_archive_songs
+    from server.songs import ARCHIVE_AUDIO_EXTENSIONS, ARCHIVE_IDENTIFIER, archive_song_tracks, chord_timeline, download_archive_track, search_archive_songs
     from server.media import (
         MediaValidationError,
         check_content_signature,
@@ -2024,6 +2024,12 @@ async def analyze_archive_song(
     queue = get_job_queue()
     if instrument not in ANALYSIS_INSTRUMENTS:
         raise _job_error("Choose a supported instrument.")
+    if not ARCHIVE_IDENTIFIER.match(identifier):
+        raise _job_error("Choose a valid Internet Archive item.")
+    if "/" in file or "\\" in file or file.startswith("."):
+        raise _job_error("Choose a valid track from the Internet Archive item.")
+    if Path(file).suffix.lower() not in ARCHIVE_AUDIO_EXTENSIONS:
+        raise _job_error("That Internet Archive file is not a supported audio track.")
     if not stream_url.startswith("https://archive.org/download/"):
         stream_url = ""
     workdir_root = Path(settings.job_temp_root) if settings.job_temp_root else None

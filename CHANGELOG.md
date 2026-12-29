@@ -1,5 +1,14 @@
 # Changelog
 
+## Desktop 1.2.26 - Song analysis rejects invalid archive item or track (2026-12-29)
+
+- Security audit fix: `/api/songs/analyze` queued a job for any identifier and
+  file name, even a path traversal name or an unsupported extension, then
+  failed later in the worker. It now checks the archive identifier, track name,
+  and audio extension up front and returns HTTP 422. The worker keeps its own
+  checks too.
+- Added a regression test in `server/test_phase1.py`.
+
 ## Desktop 1.2.25 - YouTube download passes the validated canonical URL (2026-12-29)
 
 - Security audit fix: `/api/youtube/download` validated the submitted YouTube

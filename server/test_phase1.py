@@ -439,6 +439,17 @@ class JobApiTests(unittest.TestCase):
             finally:
                 reset_settings_cache()
 
+    def test_song_analyze_rejects_invalid_archive_identifier_or_track(self):
+        with TestClient(app) as client:
+            cases = (
+                {"identifier": "../../etc/passwd", "file": "track.mp3"},
+                {"identifier": "stubitem", "file": "../track.mp3"},
+                {"identifier": "stubitem", "file": "notes.txt"},
+            )
+            for data in cases:
+                response = client.post("/api/songs/analyze", data=data)
+                self.assertEqual(response.status_code, 422, f"{data} returned {response.status_code}: {response.text}")
+
     def test_youtube_download_passes_canonical_url_to_ytdlp(self):
         calls = []
 
