@@ -194,6 +194,94 @@
       "categories": [
         "omr"
       ]
+    },
+    {
+      "kind": "score",
+      "ground_truth": "ode-to-joy.musicxml",
+      "tempo": 100,
+      "meter": "4/4",
+      "beats_per_bar": 4.0,
+      "instrument": "Piano",
+      "name": "ode-to-joy",
+      "input": "ode-to-joy.png",
+      "categories": [
+        "omr",
+        "public-domain"
+      ]
+    },
+    {
+      "kind": "score",
+      "ground_truth": "ode-to-joy.musicxml",
+      "tempo": 100,
+      "meter": "4/4",
+      "beats_per_bar": 4.0,
+      "instrument": "Piano",
+      "name": "ode-to-joy-photo",
+      "input": "ode-to-joy-photo.png",
+      "categories": [
+        "omr",
+        "photo",
+        "public-domain"
+      ]
+    },
+    {
+      "kind": "score",
+      "ground_truth": "ode-to-joy.musicxml",
+      "tempo": 100,
+      "meter": "4/4",
+      "beats_per_bar": 4.0,
+      "instrument": "Piano",
+      "name": "ode-to-joy-dim",
+      "input": "ode-to-joy-dim.png",
+      "categories": [
+        "omr",
+        "contrast",
+        "public-domain"
+      ]
+    },
+    {
+      "kind": "score",
+      "ground_truth": "ode-to-joy.musicxml",
+      "tempo": 100,
+      "meter": "4/4",
+      "beats_per_bar": 4.0,
+      "instrument": "Piano",
+      "name": "ode-to-joy-lowres",
+      "input": "ode-to-joy-lowres.png",
+      "categories": [
+        "omr",
+        "dpi",
+        "public-domain"
+      ]
+    },
+    {
+      "kind": "score",
+      "ground_truth": "twinkle-star.musicxml",
+      "tempo": 100,
+      "meter": "4/4",
+      "beats_per_bar": 4.0,
+      "instrument": "Piano",
+      "name": "twinkle-star",
+      "input": "twinkle-star.png",
+      "categories": [
+        "omr",
+        "public-domain"
+      ]
+    },
+    {
+      "kind": "score",
+      "ground_truth": "twinkle-star.musicxml",
+      "tempo": 100,
+      "meter": "4/4",
+      "beats_per_bar": 4.0,
+      "instrument": "Piano",
+      "name": "twinkle-star-photo",
+      "input": "twinkle-star-photo.png",
+      "categories": [
+        "omr",
+        "photo",
+        "public-domain"
+      ]
     }
   ]
 }

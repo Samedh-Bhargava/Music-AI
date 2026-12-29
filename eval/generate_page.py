@@ -20,9 +20,11 @@ Audiveris 5.7.0:
   it actually drew so callers can score against the drawing.
 
 Known limits of this renderer, which the OMR scores honestly reflect: a two
-stave grand staff is not recognised (Audiveris finds no heads), and chords
-of notes far outside one staff need ledger lines the renderer does not draw.
-Material that sits comfortably in a single treble staff is recognised well.
+stave grand staff is not recognised (Audiveris finds no heads), dense chords
+and notes far outside one treble staff remain unreliable, and notes that sit
+on a staff line are moved to the nearest natural space (the returned map
+gives the pitch actually drawn). Single-staff melodies in treble clef with
+quarter and half notes are recognised well.
 """
 
 from __future__ import annotations
@@ -56,7 +58,7 @@ STAFF_LINE_WIDTH = 3
 BRAVURA_POINTS_PER_SPACE = 10.24
 
 CLEF_SPACES = 7.0
-NOTEHEAD_SPACES = 7.0  # draws a 1.22-space-wide notehead
+NOTEHEAD_SPACES = 8.5  # draws a ~1.2-space notehead that Audiveris reads reliably
 ACCIDENTAL_SPACES = 6.4  # draws a ~2.6-space-tall sharp/flat
 
 # E4 (MIDI 64) is the bottom line of a treble staff.
@@ -91,7 +93,12 @@ def _text_font(size: int) -> ImageFont.ImageFont:
                     return ImageFont.truetype(str(path), size)
                 except OSError:
                     break
-    return ImageFont.load_default()
+    # Pillow 10.1 and later ship a scalable default font when system fonts are
+    # missing, so the time signature stays legible on any build machine.
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
 
 
 def _music_font(spaces: float) -> ImageFont.ImageFont:
@@ -100,27 +107,85 @@ def _music_font(spaces: float) -> ImageFont.ImageFont:
     return ImageFont.truetype(str(BRAVURA), size)
 
 
-def _render_pitch(midi: int) -> int:
-    """Nudge a pitch that falls on a staff line into the next space.
+WHITE_KEYS = {0, 2, 4, 5, 7, 9, 11}
+NATURAL_LETTERS = {0: ("C", 0), 2: ("D", 0), 4: ("E", 0), 5: ("F", 0), 7: ("G", 0), 9: ("A", 0), 11: ("B", 0)}
+SHARP_LETTERS = {1: "C", 3: "D", 6: "F", 8: "G", 10: "A"}
+FLAT_LETTERS = {1: "D", 3: "E", 6: "G", 8: "A", 10: "B"}
+LETTER_INDEX = {letter: index for index, letter in enumerate("CDEFGAB")}
+FLAT_KEYS = {
+    "F major", "Bb major", "Eb major", "Ab major", "Db major", "Gb major", "Cb major",
+    "D minor", "G minor", "C minor", "F minor", "Bb minor", "Eb minor", "Ab minor",
+}
+
+
+def _spell(midi: int, key_name: str | None) -> tuple[int, int]:
+    """Return the (letter index, semitone accidental) for a pitch in a key.
+
+    A pitch is spelled so that its notehead lands in a staff space when one of
+    its two spellings does; otherwise the key's sharp or flat habit is used.
+    """
+    pitch_class = midi % 12
+    octave = midi // 12 - 1
+    if pitch_class in WHITE_KEYS:
+        return LETTER_INDEX[NATURAL_LETTERS[pitch_class][0]], 0
+    flat_key = str(key_name or "") in FLAT_KEYS
+    preferences = ((FLAT_LETTERS, -1), (SHARP_LETTERS, 1)) if flat_key else ((SHARP_LETTERS, 1), (FLAT_LETTERS, -1))
+    reference = _diatonic(TREBLE_BOTTOM_MIDI)
+    for letters, accidental in preferences:
+        letter = letters[pitch_class]
+        step = octave * 7 + LETTER_INDEX[letter]
+        offset = step - reference
+        if offset % 2 == 1 and -1 <= offset <= 7:
+            return LETTER_INDEX[letter], accidental
+    letters, accidental = preferences[0]
+    return LETTER_INDEX[letters[pitch_class]], accidental
+
+
+def _staff_offset(midi: int, key_name: str | None = None) -> int:
+    """Vertical position in half staff spaces from the bottom line (E4).
+
+    Even values are staff lines (0 = E4 bottom line, 8 = F5 top line); odd
+    values are spaces (1 = F4, 3 = A4, 5 = C5, 7 = E5, -1 = D4 below).
+    """
+    letter, _accidental = _spell(midi, key_name)
+    octave = midi // 12 - 1
+    step = octave * 7 + letter
+    reference = _diatonic(TREBLE_BOTTOM_MIDI)
+    return step - reference
+
+
+def _render_pitch(midi: int, key_name: str | None = None) -> int:
+    """Nudge a pitch that falls on a staff line into the next natural space.
 
     Audiveris never recovers a notehead centred on a staff line, so a note
-    that would land on a line is moved one diatonic step. When both
-    neighbours would fall outside the staff the pitch is kept as is rather
-    than require a ledger line.
+    that would land on a line is moved to the nearest white-key space inside
+    the staff. The caller scores against the pitch actually drawn.
     """
-    step = _diatonic(midi)
-    reference = _diatonic(TREBLE_BOTTOM_MIDI)
-    half_spaces = (step - reference) * 2
-    if half_spaces % 4:
+    offset = _staff_offset(midi, key_name)
+    if offset % 2 == 1:
         return midi  # already in a space
 
-    for direction in (1, -1):
-        moved = midi + direction
-        moved_step = _diatonic(moved)
-        offset = (moved_step - reference) * 2
-        if -4 <= offset <= 12:
-            return moved
+    options: list[tuple[int, int, int]] = []
+    for delta in (1, 2, -1, -2):
+        candidate = midi + delta
+        if candidate % 12 not in WHITE_KEYS:
+            continue
+        candidate_offset = _staff_offset(candidate, key_name)
+        if candidate_offset % 2 == 1 and -1 <= candidate_offset <= 7:
+            options.append((abs(delta), 0 if delta > 0 else 1, candidate))
+    if options:
+        return min(options)[2]
     return midi
+
+
+def _accidental_glyph(key_name: str | None, midi: int) -> str:
+    """Return the sharp or flat glyph for the drawn spelling, or an empty string."""
+    _letter, accidental = _spell(midi, key_name)
+    if accidental > 0:
+        return SMUFL_SHARP
+    if accidental < 0:
+        return SMUFL_FLAT
+    return ""
 
 
 def render_page(truth: dict, out_path: Path) -> dict[int, int]:
@@ -144,7 +209,7 @@ def render_page(truth: dict, out_path: Path) -> dict[int, int]:
     system_gap = 260
     title_font = _text_font(72)
     small_font = _text_font(36)
-    time_signature_font = _text_font(int(round(2.6 * STAFF_SPACING)))
+    time_signature_font = _music_font(6.0)
     clef_font = _music_font(CLEF_SPACES)
     notehead_font = _music_font(NOTEHEAD_SPACES)
     accidental_font = _music_font(ACCIDENTAL_SPACES)
@@ -160,6 +225,7 @@ def render_page(truth: dict, out_path: Path) -> dict[int, int]:
 
     top_of_first_system = margin_y + 210
     rendered: dict[int, int] = {}
+    reference_step = _diatonic(TREBLE_BOTTOM_MIDI)
     for index, measure_number in enumerate(sorted(measures)):
         row = index // per_row
         col = index % per_row
@@ -168,14 +234,13 @@ def render_page(truth: dict, out_path: Path) -> dict[int, int]:
         notes = sorted(measures[measure_number], key=lambda n: (n["beat"], n["pitch"]))
         beats_in_bar = max((n["beat"] + n["duration"] for n in notes), default=4)
         bottom_line = y0 + 4 * STAFF_SPACING
-        reference_step = _diatonic(TREBLE_BOTTOM_MIDI)
 
         note_start = x0 + 210
         note_right = staff_w - 60
         placements = []
         simultaneous: dict[float, int] = {}
         for note in notes:
-            drawn_midi = _render_pitch(int(note["pitch"]))
+            drawn_midi = _render_pitch(int(note["pitch"]), truth.get("key"))
             rendered[id(note)] = drawn_midi
             # Notes sharing a beat form a chord. Spread the chord members to
             # the right of the beat so their noteheads do not overlap.
@@ -183,9 +248,21 @@ def render_page(truth: dict, out_path: Path) -> dict[int, int]:
             simultaneous[note["beat"]] = same_beat + 1
             fraction = (note["beat"] + note["duration"] / 2) / beats_in_bar
             x = int(note_start + fraction * (note_right - note_start)) + same_beat * CHORD_NOTE_DX
-            step = _diatonic(drawn_midi)
-            y = bottom_line - (step - reference_step) * (STAFF_SPACING / 2)
+            y = bottom_line - _staff_offset(drawn_midi, truth.get("key")) * (STAFF_SPACING / 2)
             placements.append((note, x, y))
+
+        for note, x, y in placements:
+            offset = _staff_offset(rendered[id(note)], truth.get("key"))
+            ledger_offsets = list(range(-2, offset - 1, -2)) if offset <= -2 else []
+            if offset >= 10:
+                ledger_offsets += list(range(10, offset + 1, 2))
+            for ledger in ledger_offsets:
+                ledger_y = bottom_line - ledger * (STAFF_SPACING / 2)
+                draw.line(
+                    [(x - int(STAFF_SPACING * 1.6), ledger_y), (x + int(STAFF_SPACING * 1.6), ledger_y)],
+                    fill="black",
+                    width=STAFF_LINE_WIDTH,
+                )
 
         for line in range(5):
             staff_y = y0 + line * STAFF_SPACING
@@ -195,29 +272,47 @@ def render_page(truth: dict, out_path: Path) -> dict[int, int]:
             fill="black",
             width=STAFF_LINE_WIDTH,
         )
-        # Clef and time signature at the start of the staff: Audiveris needs
-        # them to establish vertical pitches and the beat structure. SMuFL's
-        # treble-clef origin sits on the G4 line, two spaces above the bottom.
-        g4_line = y0 + 2 * STAFF_SPACING
-        draw.text(
-            (x0 + 14, g4_line),
-            SMUFL_TREBLE_CLEF,
-            fill="black",
-            font=clef_font,
-            anchor="ls",
-        )
-        ts_x = x0 + 150
-        beats, _, beat_type = str(truth.get("meter") or "4/4").partition("/")
-        upper_y = y0 + 1 * STAFF_SPACING
-        lower_y = y0 + 3 * STAFF_SPACING
-        draw.text((ts_x, upper_y), beats, fill="black", font=time_signature_font, anchor="mm")
-        draw.text((ts_x, lower_y), beat_type, fill="black", font=time_signature_font, anchor="mm")
+        # Clef and time signature at the start of each system only: Audiveris
+        # needs them to establish vertical pitches and the beat structure.
+        # SMuFL's treble-clef origin sits on the G4 line, two spaces above
+        # the bottom line. A clef drawn mid-system confuses later measures.
+        if col == 0:
+            g4_line = y0 + 2 * STAFF_SPACING
+            draw.text(
+                (x0 + 14, g4_line),
+                SMUFL_TREBLE_CLEF,
+                fill="black",
+                font=clef_font,
+                anchor="ls",
+            )
+            ts_x = x0 + 150
+            beats, _, beat_type = str(truth.get("meter") or "4/4").partition("/")
+            upper_y = y0 + 1 * STAFF_SPACING
+            lower_y = y0 + 3 * STAFF_SPACING
+            # SMuFL time-signature digits (U+E080 to U+E089) match the Bravura
+            # clef and noteheads that Audiveris reads reliably.
+            if beats.isdigit() and beat_type.isdigit():
+                for digit, y in ((beats, upper_y), (beat_type, lower_y)):
+                    draw.text(
+                        (ts_x, y),
+                        chr(0xE080 + int(digit)),
+                        fill="black",
+                        font=time_signature_font,
+                        anchor="mm",
+                    )
+            else:
+                draw.text((ts_x, upper_y), beats, fill="black", font=time_signature_font, anchor="mm")
+                draw.text((ts_x, lower_y), beat_type, fill="black", font=time_signature_font, anchor="mm")
 
         for note, x, y in placements:
+            drawn_midi = rendered[id(note)]
             accidental = note.get("accidental") or ""
             if accidental in {"#", "b"}:
                 glyph = SMUFL_FLAT if accidental == "b" else SMUFL_SHARP
-                draw.text((x - 70, y + 18), glyph, fill="black", font=accidental_font, anchor="lm")
+            else:
+                glyph = _accidental_glyph(truth.get("key"), drawn_midi)
+            if glyph:
+                draw.text((x - 62, y), glyph, fill="black", font=accidental_font, anchor="lm")
             glyph = SMUFL_BLACK_NOTEHEAD if note["duration"] < 2 else SMUFL_HALF_NOTEHEAD
             draw.text((x, y), glyph, fill="black", font=notehead_font, anchor="mm")
             # Stem: up on the right side of the notehead. A missing stem is
@@ -242,27 +337,67 @@ def degrade_photo(source: Path, out_path: Path, *, angle: float = 2.5, brightnes
     return out_path
 
 
+def degrade_dim(source: Path, out_path: Path, *, contrast: float = 0.45) -> Path:
+    """Wash out a clean page like a dim, low-contrast photo or bad scan."""
+    image = Image.open(source).convert("RGB")
+    dimmed = image.point(lambda value: int(round(248 - (248 - value) * contrast)))
+    blurred = dimmed.filter(ImageFilter.GaussianBlur(radius=0.6))
+    blurred.save(out_path, dpi=(200, 200))
+    return out_path
+
+
+def degrade_lowres(source: Path, out_path: Path, *, long_edge: int = 900) -> Path:
+    """Shrink a clean page to a low-resolution phone upload."""
+    image = Image.open(source).convert("RGB")
+    scale = long_edge / max(image.size)
+    resized = image.resize(
+        (max(1, round(image.width * scale)), max(1, round(image.height * scale))),
+        Image.Resampling.LANCZOS,
+    )
+    resized.save(out_path, dpi=(110, 110))
+    return out_path
+
+
+PAGE_SUFFIXES = ("-photo", "-dim", "-lowres")
+
+
+def clean_page_name(input_name: str) -> str:
+    """Return the clean page file name for a variant name like x-photo.png."""
+    for suffix in PAGE_SUFFIXES:
+        if input_name.endswith(f"{suffix}.png"):
+            return input_name[: -len(f"{suffix}.png")] + ".png"
+    return input_name
+
+
 def main() -> None:
     cases_dir = Path(__file__).resolve().parent / "cases"
     manifest = json.loads((cases_dir / "manifest.json").read_text(encoding="utf-8"))
     rendered = []
+    clean_done: set[str] = set()
     for case in manifest["cases"]:
         if case.get("kind") != "score":
             continue
         truth = parse_musicxml_truth((cases_dir / case["ground_truth"]).read_bytes())
-        # Render to the exact path the manifest's `input` names, then degrade
-        # it into the "-photo" variant that case lists.
-        out = cases_dir / case["input"]
-        if "-photo" in case["input"]:
-            clean = cases_dir / case["input"].replace("-photo.png", ".png")
+        clean_name = clean_page_name(case["input"])
+        clean = cases_dir / clean_name
+        if clean_name not in clean_done:
             render_page(truth, clean)
+            clean_done.add(clean_name)
+            rendered.append(clean.name)
+            print(f"rendered {clean.name}")
+        out = cases_dir / case["input"]
+        if out == clean:
+            continue
+        if case["input"].endswith("-photo.png"):
             degrade_photo(clean, out)
-            rendered.append(out.name)
-            print(f"rendered {clean.name} (+photo variant {out.name})")
+        elif case["input"].endswith("-dim.png"):
+            degrade_dim(clean, out)
+        elif case["input"].endswith("-lowres.png"):
+            degrade_lowres(clean, out)
         else:
-            render_page(truth, out)
-            rendered.append(out.name)
-            print(f"rendered {out.name}")
+            raise ValueError(f"Unknown page variant: {case['input']}")
+        rendered.append(out.name)
+        print(f"  variant {out.name} from {clean.name}")
     print(f"{len(rendered)} pages written")
 
 

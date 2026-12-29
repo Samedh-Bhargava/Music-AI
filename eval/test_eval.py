@@ -137,6 +137,59 @@ class AggregateTests(unittest.TestCase):
         self.assertEqual(result["meanAudioKeyMatch"], 0.5)
 
 
+class SheetPageCaseTests(unittest.TestCase):
+    def test_manifest_has_public_domain_sheet_cases_with_files(self):
+        manifest = json.loads((CASES / "manifest.json").read_text(encoding="utf-8"))
+        score_cases = {case["name"]: case for case in manifest["cases"] if case.get("kind") == "score"}
+        for name in ("ode-to-joy", "ode-to-joy-photo", "ode-to-joy-dim", "ode-to-joy-lowres", "twinkle-star", "twinkle-star-photo"):
+            self.assertIn(name, score_cases)
+            case = score_cases[name]
+            self.assertIn("public-domain", case["categories"])
+            self.assertTrue((CASES / case["input"]).is_file(), case["input"])
+            self.assertTrue((CASES / case["ground_truth"]).is_file(), case["ground_truth"])
+        for name in ("ode-to-joy", "twinkle-star"):
+            self.assertEqual(len(_truth(name)["notes"]) > 20, True)
+
+    def test_clean_page_name_strips_variants(self):
+        from eval.generate_page import clean_page_name
+        self.assertEqual(clean_page_name("ode-to-joy.png"), "ode-to-joy.png")
+        self.assertEqual(clean_page_name("ode-to-joy-photo.png"), "ode-to-joy.png")
+        self.assertEqual(clean_page_name("ode-to-joy-dim.png"), "ode-to-joy.png")
+        self.assertEqual(clean_page_name("ode-to-joy-lowres.png"), "ode-to-joy.png")
+
+
+class PageRendererTests(unittest.TestCase):
+    def test_line_notes_move_to_a_natural_space_and_accidentals_follow_spelling(self):
+        from eval.generate_page import SMUFL_FLAT, SMUFL_SHARP, _accidental_glyph, _render_pitch, _staff_offset
+        self.assertEqual(_render_pitch(64, "C major"), 65)  # E4 on a line moves to F4
+        self.assertEqual(_render_pitch(65, "C major"), 65)  # F4 already in a space
+        self.assertEqual(_staff_offset(65, "C major") % 2, 1)
+        self.assertEqual(_staff_offset(_render_pitch(67, "C major"), "C major") % 2, 1)
+        self.assertEqual(_staff_offset(_render_pitch(72, "C major"), "C major") % 2, 1)
+        self.assertEqual(_accidental_glyph("C major", 65), "")
+        self.assertEqual(_accidental_glyph("C major", 66), SMUFL_SHARP)
+        self.assertEqual(_accidental_glyph("Bb major", 61), SMUFL_FLAT)
+
+    def test_dim_and_lowres_variants_change_the_image(self):
+        import tempfile
+        from PIL import Image
+        from eval.generate_page import degrade_dim, degrade_lowres, render_page
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            clean = root / "clean.png"
+            render_page(_truth("twinkle-star"), clean)
+            dim = degrade_dim(clean, root / "dim.png")
+            lowres = degrade_lowres(clean, root / "lowres.png")
+            with Image.open(clean) as image:
+                clean_range = image.convert("L").getextrema()
+            with Image.open(dim) as image:
+                dim_range = image.convert("L").getextrema()
+            self.assertLess(dim_range[1] - dim_range[0], clean_range[1] - clean_range[0])
+            self.assertGreater(dim_range[0], clean_range[0])
+            with Image.open(lowres) as image:
+                self.assertEqual(max(image.size), 900)
+
+
 class InstrumentCaseTests(unittest.TestCase):
     def test_manifest_has_instrument_tagged_audio_cases_for_flute_violin_and_guitar(self):
         manifest = json.loads((CASES / "manifest.json").read_text(encoding="utf-8"))

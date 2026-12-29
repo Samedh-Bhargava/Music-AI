@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .generate_page import clean_page_name
 from .groundtruth import parse_musicxml_truth
 from .metrics import (
     match_score_events,
@@ -242,7 +243,7 @@ def score_omr_case(case: dict[str, Any], case_dir: Path) -> dict[str, Any]:
     # The page renderer moves noteheads that would sit on a staff line into
     # the next space, because Audiveris cannot recover on-line heads. Score
     # against the pitches actually drawn, not the source notation.
-    drawn = render_page(truth, case_dir / case["input"].replace("-photo", ""))
+    drawn = render_page(truth, case_dir / clean_page_name(case["input"]))
     reference = [
         {**note, "pitch": drawn.get(id(note), int(note["pitch"]))}
         for note in truth["notes"]

@@ -1,0 +1,964 @@
+{
+  "suite": "starter",
+  "generatedAt": "2026-12-29T01:28:46Z",
+  "cases": [
+    {
+      "name": "triplets",
+      "kind": "audio",
+      "categories": [
+        "tuplets",
+        "rhythm"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 7.32,
+      "referenceNotes": 7,
+      "predictedNotes": 8,
+      "onset": {
+        "tp": 7,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.875,
+        "recall": 1.0,
+        "f1": 0.9333
+      },
+      "offset": {
+        "tp": 6,
+        "fp": 2,
+        "fn": 1,
+        "precision": 0.75,
+        "recall": 0.8571,
+        "f1": 0.8
+      },
+      "rhythm": {
+        "exact_measures": 0,
+        "total_measures": 1,
+        "score": 0.0
+      },
+      "tuplet": {
+        "recall": 0.5,
+        "precision": 1.0,
+        "reference": 6,
+        "predicted": 3
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "keyMatch": true,
+      "meterMatch": true,
+      "mir_eval": {
+        "onset_precision": 0.875,
+        "onset_recall": 1.0,
+        "onset_f1": 0.9333,
+        "offset_precision": 0.75,
+        "offset_recall": 0.8571,
+        "offset_f1": 0.8
+      }
+    },
+    {
+      "name": "fast-scale",
+      "kind": "audio",
+      "categories": [
+        "fast-notes",
+        "rhythm"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 0.25,
+      "referenceNotes": 16,
+      "predictedNotes": 17,
+      "onset": {
+        "tp": 16,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.9412,
+        "recall": 1.0,
+        "f1": 0.9697
+      },
+      "offset": {
+        "tp": 16,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.9412,
+        "recall": 1.0,
+        "f1": 0.9697
+      },
+      "rhythm": {
+        "exact_measures": 1,
+        "total_measures": 1,
+        "score": 1.0
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "keyMatch": true,
+      "meterMatch": true,
+      "mir_eval": {
+        "onset_precision": 0.9412,
+        "onset_recall": 1.0,
+        "onset_f1": 0.9697,
+        "offset_precision": 0.9412,
+        "offset_recall": 1.0,
+        "offset_f1": 0.9697
+      }
+    },
+    {
+      "name": "six-eight",
+      "kind": "audio",
+      "categories": [
+        "meter",
+        "rhythm"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 0.17,
+      "referenceNotes": 6,
+      "predictedNotes": 6,
+      "onset": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "offset": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "rhythm": {
+        "exact_measures": 1,
+        "total_measures": 1,
+        "score": 1.0
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "keyMatch": false,
+      "meterMatch": true,
+      "mir_eval": {
+        "onset_precision": 1.0,
+        "onset_recall": 1.0,
+        "onset_f1": 1.0,
+        "offset_precision": 1.0,
+        "offset_recall": 1.0,
+        "offset_f1": 1.0
+      }
+    },
+    {
+      "name": "pedaled-chords",
+      "kind": "audio",
+      "categories": [
+        "polyphony",
+        "pedal"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 0.29,
+      "referenceNotes": 12,
+      "predictedNotes": 19,
+      "onset": {
+        "tp": 12,
+        "fp": 7,
+        "fn": 0,
+        "precision": 0.6316,
+        "recall": 1.0,
+        "f1": 0.7742
+      },
+      "offset": {
+        "tp": 12,
+        "fp": 7,
+        "fn": 0,
+        "precision": 0.6316,
+        "recall": 1.0,
+        "f1": 0.7742
+      },
+      "rhythm": {
+        "exact_measures": 0,
+        "total_measures": 1,
+        "score": 0.0
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 1
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "keyMatch": false,
+      "meterMatch": true,
+      "mir_eval": {
+        "onset_precision": 0.6316,
+        "onset_recall": 1.0,
+        "onset_f1": 0.7742,
+        "offset_precision": 0.6316,
+        "offset_recall": 1.0,
+        "offset_f1": 0.7742
+      }
+    },
+    {
+      "name": "key-change",
+      "kind": "musicxml",
+      "categories": [
+        "key",
+        "accidentals"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 0.002,
+      "referenceNotes": 6,
+      "predictedNotes": 6,
+      "scoreMatch": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "rhythm": {
+        "exact_measures": 2,
+        "total_measures": 2,
+        "score": 1.0
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "staffPreservation": 1.0,
+      "voicePreservation": 1.0,
+      "keyMatch": true,
+      "meterMatch": true,
+      "partsPreservation": 1.0
+    },
+    {
+      "name": "ornaments",
+      "kind": "musicxml",
+      "categories": [
+        "ornaments"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 0.002,
+      "referenceNotes": 5,
+      "predictedNotes": 5,
+      "scoreMatch": {
+        "tp": 5,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "rhythm": {
+        "exact_measures": 1,
+        "total_measures": 1,
+        "score": 1.0
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 4,
+        "predicted": 4
+      },
+      "staffPreservation": 1.0,
+      "voicePreservation": 1.0,
+      "keyMatch": true,
+      "meterMatch": true,
+      "partsPreservation": 1.0
+    },
+    {
+      "name": "two-voice",
+      "kind": "musicxml",
+      "categories": [
+        "polyphony",
+        "voices"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 0.002,
+      "referenceNotes": 5,
+      "predictedNotes": 5,
+      "scoreMatch": {
+        "tp": 5,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "rhythm": {
+        "exact_measures": 1,
+        "total_measures": 1,
+        "score": 1.0
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "staffPreservation": 1.0,
+      "voicePreservation": 1.0,
+      "keyMatch": true,
+      "meterMatch": true,
+      "partsPreservation": 1.0
+    },
+    {
+      "name": "waltz-three-quarter",
+      "kind": "audio",
+      "categories": [
+        "meter",
+        "rhythm"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 0.18,
+      "referenceNotes": 3,
+      "predictedNotes": 4,
+      "onset": {
+        "tp": 3,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.75,
+        "recall": 1.0,
+        "f1": 0.8571
+      },
+      "offset": {
+        "tp": 3,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.75,
+        "recall": 1.0,
+        "f1": 0.8571
+      },
+      "rhythm": {
+        "exact_measures": 1,
+        "total_measures": 1,
+        "score": 1.0
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "keyMatch": true,
+      "meterMatch": true,
+      "mir_eval": {
+        "onset_precision": 0.75,
+        "onset_recall": 1.0,
+        "onset_f1": 0.8571,
+        "offset_precision": 0.75,
+        "offset_recall": 1.0,
+        "offset_f1": 0.8571
+      }
+    },
+    {
+      "name": "flute-melody",
+      "kind": "audio",
+      "categories": [
+        "instrument",
+        "range"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 0.25,
+      "referenceNotes": 7,
+      "predictedNotes": 7,
+      "onset": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "offset": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "rhythm": {
+        "exact_measures": 2,
+        "total_measures": 2,
+        "score": 1.0
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "keyMatch": true,
+      "meterMatch": true,
+      "mir_eval": {
+        "onset_precision": 1.0,
+        "onset_recall": 1.0,
+        "onset_f1": 1.0,
+        "offset_precision": 1.0,
+        "offset_recall": 1.0,
+        "offset_f1": 1.0
+      }
+    },
+    {
+      "name": "violin-study",
+      "kind": "audio",
+      "categories": [
+        "instrument",
+        "range"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 0.26,
+      "referenceNotes": 8,
+      "predictedNotes": 9,
+      "onset": {
+        "tp": 8,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.8889,
+        "recall": 1.0,
+        "f1": 0.9412
+      },
+      "offset": {
+        "tp": 8,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.8889,
+        "recall": 1.0,
+        "f1": 0.9412
+      },
+      "rhythm": {
+        "exact_measures": 2,
+        "total_measures": 2,
+        "score": 1.0
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "keyMatch": false,
+      "meterMatch": true,
+      "mir_eval": {
+        "onset_precision": 0.8889,
+        "onset_recall": 1.0,
+        "onset_f1": 0.9412,
+        "offset_precision": 0.8889,
+        "offset_recall": 1.0,
+        "offset_f1": 0.9412
+      }
+    },
+    {
+      "name": "guitar-arpeggio",
+      "kind": "audio",
+      "categories": [
+        "instrument",
+        "range"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 0.25,
+      "referenceNotes": 7,
+      "predictedNotes": 8,
+      "onset": {
+        "tp": 7,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.875,
+        "recall": 1.0,
+        "f1": 0.9333
+      },
+      "offset": {
+        "tp": 7,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.875,
+        "recall": 1.0,
+        "f1": 0.9333
+      },
+      "rhythm": {
+        "exact_measures": 2,
+        "total_measures": 2,
+        "score": 1.0
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "keyMatch": false,
+      "meterMatch": true,
+      "mir_eval": {
+        "onset_precision": 0.875,
+        "onset_recall": 1.0,
+        "onset_f1": 0.9333,
+        "offset_precision": 0.875,
+        "offset_recall": 1.0,
+        "offset_f1": 0.9333
+      }
+    },
+    {
+      "name": "waltz-photo",
+      "kind": "score",
+      "categories": [
+        "omr",
+        "meter"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 13.96,
+      "referenceNotes": 3,
+      "predictedNotes": 3,
+      "scoreMatch": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "rhythm": {
+        "exact_measures": 1,
+        "total_measures": 1,
+        "score": 1.0
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "staffPreservation": 1.0,
+      "keyMatch": false,
+      "meterMatch": false
+    },
+    {
+      "name": "pedaled-chords-photo",
+      "kind": "score",
+      "categories": [
+        "omr"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 14.57,
+      "referenceNotes": 12,
+      "predictedNotes": 1,
+      "scoreMatch": {
+        "tp": 0,
+        "fp": 1,
+        "fn": 12,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "rhythm": {
+        "exact_measures": 0,
+        "total_measures": 1,
+        "score": 0.0
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "staffPreservation": 1.0,
+      "keyMatch": false,
+      "meterMatch": true
+    },
+    {
+      "name": "key-change-photo",
+      "kind": "score",
+      "categories": [
+        "omr"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 15.81,
+      "referenceNotes": 6,
+      "predictedNotes": 4,
+      "scoreMatch": {
+        "tp": 2,
+        "fp": 2,
+        "fn": 4,
+        "precision": 0.5,
+        "recall": 0.3333,
+        "f1": 0.4
+      },
+      "rhythm": {
+        "exact_measures": 0,
+        "total_measures": 2,
+        "score": 0.0
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 1
+      },
+      "staffPreservation": 1.0,
+      "keyMatch": false,
+      "meterMatch": true
+    },
+    {
+      "name": "ode-to-joy",
+      "kind": "score",
+      "categories": [
+        "omr",
+        "public-domain"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 25.81,
+      "referenceNotes": 30,
+      "predictedNotes": 24,
+      "scoreMatch": {
+        "tp": 18,
+        "fp": 6,
+        "fn": 12,
+        "precision": 0.75,
+        "recall": 0.6,
+        "f1": 0.6667
+      },
+      "rhythm": {
+        "exact_measures": 2,
+        "total_measures": 8,
+        "score": 0.25
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "staffPreservation": 1.0,
+      "keyMatch": false,
+      "meterMatch": true
+    },
+    {
+      "name": "ode-to-joy-photo",
+      "kind": "score",
+      "categories": [
+        "omr",
+        "photo",
+        "public-domain"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 25.72,
+      "referenceNotes": 30,
+      "predictedNotes": 20,
+      "scoreMatch": {
+        "tp": 7,
+        "fp": 13,
+        "fn": 23,
+        "precision": 0.35,
+        "recall": 0.2333,
+        "f1": 0.28
+      },
+      "rhythm": {
+        "exact_measures": 1,
+        "total_measures": 8,
+        "score": 0.125
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "staffPreservation": 1.0,
+      "keyMatch": false,
+      "meterMatch": true
+    },
+    {
+      "name": "ode-to-joy-dim",
+      "kind": "score",
+      "categories": [
+        "omr",
+        "contrast",
+        "public-domain"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 25.76,
+      "referenceNotes": 30,
+      "predictedNotes": 25,
+      "scoreMatch": {
+        "tp": 18,
+        "fp": 7,
+        "fn": 12,
+        "precision": 0.72,
+        "recall": 0.6,
+        "f1": 0.6545
+      },
+      "rhythm": {
+        "exact_measures": 2,
+        "total_measures": 8,
+        "score": 0.25
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "staffPreservation": 1.0,
+      "keyMatch": false,
+      "meterMatch": true
+    },
+    {
+      "name": "ode-to-joy-lowres",
+      "kind": "score",
+      "categories": [
+        "omr",
+        "dpi",
+        "public-domain"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 11.95,
+      "referenceNotes": 30,
+      "predictedNotes": 24,
+      "scoreMatch": {
+        "tp": 6,
+        "fp": 18,
+        "fn": 24,
+        "precision": 0.25,
+        "recall": 0.2,
+        "f1": 0.2222
+      },
+      "rhythm": {
+        "exact_measures": 1,
+        "total_measures": 8,
+        "score": 0.125
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "staffPreservation": 1.0,
+      "keyMatch": false,
+      "meterMatch": true
+    },
+    {
+      "name": "twinkle-star",
+      "kind": "score",
+      "categories": [
+        "omr",
+        "public-domain"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 25.49,
+      "referenceNotes": 28,
+      "predictedNotes": 23,
+      "scoreMatch": {
+        "tp": 19,
+        "fp": 4,
+        "fn": 9,
+        "precision": 0.8261,
+        "recall": 0.6786,
+        "f1": 0.7451
+      },
+      "rhythm": {
+        "exact_measures": 2,
+        "total_measures": 8,
+        "score": 0.25
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "staffPreservation": 1.0,
+      "keyMatch": false,
+      "meterMatch": true
+    },
+    {
+      "name": "twinkle-star-photo",
+      "kind": "score",
+      "categories": [
+        "omr",
+        "photo",
+        "public-domain"
+      ],
+      "status": "ok",
+      "elapsedSeconds": 24.77,
+      "referenceNotes": 28,
+      "predictedNotes": 19,
+      "scoreMatch": {
+        "tp": 12,
+        "fp": 7,
+        "fn": 16,
+        "precision": 0.6316,
+        "recall": 0.4286,
+        "f1": 0.5106
+      },
+      "rhythm": {
+        "exact_measures": 2,
+        "total_measures": 8,
+        "score": 0.25
+      },
+      "tuplet": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "ornaments": {
+        "recall": 1.0,
+        "precision": 1.0,
+        "reference": 0,
+        "predicted": 0
+      },
+      "staffPreservation": 1.0,
+      "keyMatch": false,
+      "meterMatch": true
+    }
+  ],
+  "aggregate": {
+    "totalCases": 20,
+    "okCases": 20,
+    "unavailableCases": 0,
+    "errorCases": 0,
+    "meanAudioKeyMatch": 0.5,
+    "meanOnsetF1": 0.9261,
+    "meanOffsetF1": 0.9094,
+    "meanScoreF1": 0.6233,
+    "meanRhythmScore": 0.5625,
+    "meanTupletRecall": 0.975,
+    "meanOrnamentRecall": 1.0,
+    "meanStaffPreservation": 1.0,
+    "byKind": {
+      "audio": {
+        "cases": 8,
+        "meanOnsetF1": 0.9261,
+        "meanScoreF1": null
+      },
+      "musicxml": {
+        "cases": 3,
+        "meanOnsetF1": null,
+        "meanScoreF1": 1.0
+      },
+      "score": {
+        "cases": 9,
+        "meanOnsetF1": null,
+        "meanScoreF1": 0.4977
+      }
+    }
+  }
+}
