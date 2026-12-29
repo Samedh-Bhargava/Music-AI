@@ -1,5 +1,13 @@
 # Changelog
 
+## Desktop 1.2.24 - Static file paths with null bytes return 404 (2026-12-29)
+
+- Security audit fix: a raw request for `/static/%00` raised an unhandled
+  exception and returned HTTP 500. The static mount now rejects a path with a
+  null byte with HTTP 404. Existing traversal requests already returned 404.
+- Added a regression test for null bytes and traversal paths in
+  `server/test_phase1.py`.
+
 ## Desktop 1.2.23 - Analysis result toasts use correct plurals (2026-12-29)
 
 - End-to-end feature audit fix: successful analysis toasts said "2 notes

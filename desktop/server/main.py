@@ -26,7 +26,7 @@ import httpx
 import numpy as np
 from defusedxml import ElementTree as SafeXML
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 
@@ -1393,9 +1393,18 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Sonora Local Music AI", version="1.0.0", lifespan=lifespan)
 
 # Mount static files - handle both desktop and server modes
+class SafeStaticFiles(StaticFiles):
+    """Static files that reject paths the filesystem cannot open safely."""
+
+    async def get_response(self, path: str, scope: dict[str, Any]) -> Response:
+        if "\x00" in str(path):
+            return Response(status_code=404)
+        return await super().get_response(path, scope)
+
+
 static_dir = ROOT / "static"
 if static_dir.exists():
-    app.mount("/static", StaticFiles(directory=static_dir), name="static")
+    app.mount("/static", SafeStaticFiles(directory=static_dir), name="static")
 
 @app.get("/")
 async def landing_page() -> FileResponse:

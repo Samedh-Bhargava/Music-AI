@@ -417,6 +417,14 @@ class JobApiTests(unittest.TestCase):
         # The browser matches this text to show the Retry state after a restart.
         self.assertEqual(response.json()["detail"], "That job was not found. It may have expired.")
 
+    def test_static_files_reject_null_bytes_and_traversal(self):
+        with TestClient(app, raise_server_exceptions=False) as client:
+            for path in ("/static/%00", "/static/app.js%00", "/static/%2e%2e/server/main.py", "/static/..%2fserver/main.py", "/server/main.py"):
+                response = client.get(path)
+                self.assertEqual(response.status_code, 404, f"{path} returned {response.status_code}")
+            ok = client.get("/static/app.js")
+            self.assertEqual(ok.status_code, 200)
+
     def test_upload_over_limit_is_rejected_early(self):
         with patch.dict(os.environ, {"SONORA_MAX_UPLOAD_MB": "1"}):
             reset_settings_cache()
