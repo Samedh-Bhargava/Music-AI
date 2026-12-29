@@ -135,6 +135,14 @@
     return part;
   }
 
+  function partNameForInstrument(name, previousInstrument, nextInstrument) {
+    const current = String(name || "").trim();
+    const previous = String(previousInstrument || "");
+    const next = pickInstrument(nextInstrument, "Piano");
+    if (!current || current === previous || current === next) return next;
+    return current;
+  }
+
   function partStats(project) {
     const parts = ensureProjectParts(project);
     const active = new Set(activePartIds(project));
@@ -162,6 +170,7 @@
     soundForNote,
     nextPartId,
     addPart,
-    partStats
+    partStats,
+    partNameForInstrument
   });
 });

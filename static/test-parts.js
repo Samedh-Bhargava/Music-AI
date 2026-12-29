@@ -12,7 +12,8 @@ const {
   soundForNote,
   nextPartId,
   addPart,
-  partStats
+  partStats,
+  partNameForInstrument
 } = require("./parts");
 
 test("older single-part scores gain a part from the score instrument and sound", () => {
@@ -132,4 +133,12 @@ test("a new part uses the score instrument when no instrument is given", () => {
   const fluteProject = { instrument: "Flute", playbackSound: "Flute", parts: [], notes: [] };
   ensureProjectParts(fluteProject);
   assert.equal(addPart(fluteProject).instrument, "Flute");
+});
+
+
+test("a default part name follows an instrument change but a custom name stays", () => {
+  assert.equal(partNameForInstrument("Piano", "Piano", "Guitar"), "Guitar");
+  assert.equal(partNameForInstrument("Violin", "Violin", "Flute"), "Flute");
+  assert.equal(partNameForInstrument("Lead guitar", "Piano", "Guitar"), "Lead guitar");
+  assert.equal(partNameForInstrument("", "Piano", "Guitar"), "Guitar");
 });

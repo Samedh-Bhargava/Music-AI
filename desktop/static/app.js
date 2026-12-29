@@ -2098,12 +2098,16 @@
       function applyProjectInstrument(project, instrument) {
         if (!project || !RANGES[instrument]) return;
         const previousSound = PLAYBACK_SOUNDS.includes(project.playbackSound) ? project.playbackSound : "Piano";
+        const previousInstrument = project.instrument;
         project.instrument = instrument;
         if (PLAYBACK_SOUNDS.includes(instrument)) project.playbackSound = instrument;
         else if (PLAYBACK_SOUNDS.includes(previousSound) && previousSound !== "Synth") project.playbackSound = "Piano";
         const parts = SonoraParts.ensureProjectParts(project);
-        if (parts.length === 1 || !parts[0]) { parts[0].instrument = instrument; parts[0].sound = project.playbackSound; }
-        else { parts[0].instrument = instrument; parts[0].sound = project.playbackSound; }
+        if (parts[0]) {
+          parts[0].instrument = instrument;
+          parts[0].sound = project.playbackSound;
+          parts[0].name = SonoraParts.partNameForInstrument(parts[0].name, previousInstrument, instrument);
+        }
         project.notes = (project.notes || []).map(note => noteInstrument(project, note) === instrument
           ? SonoraInstruments.annotateInstrumentNotes(instrument, [note], guitarOptions())[0]
           : note);
@@ -2151,7 +2155,9 @@
         if (field === "name") {
           part.name = String(rawValue || "").trim().slice(0, 100) || part.name;
         } else if (field === "instrument" && SonoraParts.PART_INSTRUMENTS.includes(rawValue)) {
+          const previousInstrument = part.instrument;
           part.instrument = rawValue;
+          part.name = SonoraParts.partNameForInstrument(part.name, previousInstrument, rawValue);
           if (SonoraParts.PART_SOUNDS.includes(rawValue)) part.sound = rawValue;
           const partNotes = project.notes.filter(note => (note.part || parts[0].id) === part.id);
           const annotated = SonoraInstruments.annotateInstrumentNotes(rawValue, partNotes, guitarOptions());

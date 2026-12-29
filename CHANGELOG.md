@@ -1,5 +1,16 @@
 # Changelog
 
+## Desktop 1.2.19 - Part name follows a default instrument change (2026-12-29)
+
+- End-to-end feature audit fix: changing the score instrument from Piano to
+  Guitar, Violin, Flute, or Other updated the part instrument but left the
+  default part name as Piano. The parts panel and note table then showed
+  `P1 · Piano` beside Guitar fingerings. Changing a part instrument directly
+  had the same stale name. A part whose name still equals the old instrument
+  now takes the new instrument name, while a custom part name is kept.
+- Added `SonoraParts.partNameForInstrument` with a test in
+  `static/test-parts.js`.
+
 ## Desktop 1.2.18 - Cancel stops the running OMR process (2026-12-29)
 
 - End-to-end feature audit fix: Cancel on an OMR job marked the job cancelled
