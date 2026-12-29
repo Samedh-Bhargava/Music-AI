@@ -1,5 +1,52 @@
 # Changelog
 
+## Desktop 1.2.13 - Sheet photo and low-resolution preprocessing (ACC-1) (2026-12-29)
+
+- ACC-1 from `docs/BRAINSTORM_UI_AND_ACCURACY.md`. Public-domain sheet page cases
+  added first: `ode-to-joy` (Beethoven) and `twinkle-star` (traditional) as
+  single-staff MusicXML and rendered pages, with photo (skew 2.5 degrees, dim,
+  blur), low-contrast (`-dim`), and low-resolution (`-lowres`) variants. Suite
+  now has 20 cases: 8 audio, 3 MusicXML, 9 page cases.
+- Eval page renderer fixes (`eval/generate_page.py`): notes use half-space staff
+  offsets, line notes move to a natural space, accidentals are drawn from the
+  spelled pitch, ledger lines are drawn, time signature digits use SMuFL glyphs,
+  clef and time signature appear only at the start of each system, the text
+  fallback uses a scalable font when system fonts are missing, and noteheads
+  are sized for Audiveris to read. `score_omr_case` scores variants against the
+  clean base page name.
+- Measured with Audiveris 5.11.0 on the same machine: `waltz-photo` score F1
+  0.4 to 1.0, `key-change-photo` 0.2 to 0.4, mean OMR F1 0.4977 over 9 page
+  cases (`eval/reports/acc1-cases-2026-12-29/`).
+- Preprocessing profiles in `server/score_preprocessing.py`, chosen from image
+  statistics:
+  - `photo` when the estimated staff skew is at least 0.3 degrees with enough
+    projection strength: rotate the page flat (up to 5 degrees) before
+    recognition.
+  - `lowres` when the long edge is below 1600 px: enlarge up to five times
+    (was three) and stretch contrast from the 1st to 99th percentile.
+  - `photo-lowres` when both apply. Clean scans and dim pages keep the old
+    pipeline. A contrast stretch and Otsu threshold were also measured on the
+    dim page and did not change its F1 (0.6545), so they are not used there.
+- End-to-end eval after profiles (`eval/reports/acc1-profiles-2026-12-29/`):
+  mean score F1 0.6233 to 0.7647, mean rhythm score 0.5625 to 0.5987, gate
+  passed. OMR mean F1 over recognised page cases 0.4977 to 0.6764:
+  `ode-to-joy-photo` 0.28 to 0.6545, `twinkle-star-photo` 0.5106 to 0.7451,
+  `ode-to-joy-lowres` 0.2222 to 0.5455, `ode-to-joy-dim` unchanged 0.6545,
+  `key-change-photo` unchanged 0.4. Audio onset 0.9261 and offset 0.9094 are
+  unchanged.
+- The result now records `preprocessProfile` and adds a review note when photo
+  or low-resolution preprocessing ran, for example "Photo preprocessing ran on
+  this page: deskewed by 2.5 degrees before recognition."
+- Not measured: `pedaled-chords-photo` still has no readable pitched notes
+  with Audiveris (its single 4/4 bar holds 8 beats of chords); it is reported
+  as unavailable.
+- Tests: server `test_score_preprocessing.py` adds skew estimation, photo
+  profile, and default profile tests; `test_main.py` adds profile recording.
+  Eval `test_eval.py` adds page case and renderer tests. `npm test` passes: JS
+  151/151, Python 170 OK (3 skipped), eval 18 OK.
+- Desktop version 1.2.13. Service worker cache is `sonora-shell-v31`. Desktop
+  files synced with `node desktop/build/sync_web.js`.
+
 ## Desktop 1.2.12 - Non-piano instrument paths: range, fingering, parts, and guidance (2026-12-28)
 
 - Final audit of every non-piano instrument path (Guitar, Violin, Flute, Other, and Auto-detect). Real defects fixed; no redesign.

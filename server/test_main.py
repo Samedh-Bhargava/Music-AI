@@ -316,6 +316,28 @@ class AudiverisTests(unittest.TestCase):
         self.assertEqual(score["title"], "Test score")
         self.assertEqual(score["reviewFlags"], ["low resolution"])
 
+    def test_records_preprocess_profile_and_adds_a_review_note(self):
+        def finish_transcription(command, **_kwargs):
+            output = Path(command[command.index("-output") + 1])
+            (output / "recognized.musicxml").write_bytes(MUSICXML)
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        def fake_preprocess(source, _workdir, details=None):
+            if details is not None:
+                details.update({"profile": "photo", "skewAngle": -2.5, "deskewed": True})
+            return source, []
+
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "score.png"
+            source.touch()
+            with patch("server.main._audiveris_command", return_value="audiveris"), patch(
+                "server.main.preprocess_score_image", side_effect=fake_preprocess
+            ), patch("server.main.subprocess.run", side_effect=finish_transcription):
+                score = recognize_score(source, "fallback")
+
+        self.assertEqual(score["preprocessProfile"], "photo")
+        self.assertIn("Photo preprocessing ran on this page: deskewed by 2.5 degrees", " ".join(score["reviewFlags"]))
+
     def test_includes_audiveris_log_when_no_musicxml_is_exported(self):
         def finish_without_export(command, **_kwargs):
             output = Path(command[command.index("-output") + 1])

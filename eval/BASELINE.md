@@ -124,3 +124,38 @@ pedaled-chords 0.7742, waltz-three-quarter 0.8571, flute-melody 1.0,
 violin-study 0.9412, guitar-arpeggio 0.9333. Out-of-range notes: 0 for the
 three instrument cases. The comparison gate passes at `--fail-under 0.05`.
 Full report: `eval/reports/acc3-2026-12-27/report.json`.
+
+## ACC-1 checkpoint (2026-12-29)
+
+The starter suite now has 20 cases: 8 audio, 3 MusicXML, and 9 sheet page cases.
+Two public-domain tunes (`ode-to-joy`, `twinkle-star`) were added as clean pages
+plus photo (skew 2.5 degrees, dim, blur), low-contrast (`-dim`), and
+low-resolution (`-lowres`) variants. The page renderer was fixed, and
+`server/score_preprocessing.py` now picks a measured profile: `photo` deskews
+tilted pages, `lowres` enlarges up to five times with a 1 to 99 percent
+contrast stretch, and clean or dim pages keep the old pipeline. Measured with
+Audiveris 5.11.0 on the same VM:
+
+| Metric | Before (old renderer, 3 page cases) | After cases and renderer | After profiles |
+|---|---:|---:|---:|
+| Mean OMR F1 over recognised page cases | 0.3000 (2 cases) | 0.4977 (9 cases) | 0.6764 (8 cases) |
+| `waltz-photo` score F1 | 0.4 | 1.0 | 1.0 |
+| `key-change-photo` score F1 | 0.2 | 0.4 | 0.4 |
+| `ode-to-joy-photo` score F1 | not present | 0.28 | 0.6545 |
+| `twinkle-star-photo` score F1 | not present | 0.5106 | 0.7451 |
+| `ode-to-joy-lowres` score F1 | not present | 0.2222 | 0.5455 |
+| `ode-to-joy-dim` score F1 | not present | 0.6545 | 0.6545 |
+| Mean score F1 (suite aggregate) | 0.72 (5 measured score cases) | 0.6233 | 0.7647 |
+| Mean audio onset F1 | 0.9261 | 0.9261 | 0.9261 |
+| Mean audio offset F1 | 0.9094 | 0.9094 | 0.9094 |
+
+`pedaled-chords-photo` has no readable pitched notes (unavailable) before and
+after; it is excluded from the OMR mean, which is why the profile mean is over
+8 cases. Reports: `eval/reports/acc1-cases-2026-12-29/report.json` and
+`eval/reports/acc1-profiles-2026-12-29/report.json`. The comparison gate against
+the cases baseline passes at `--fail-under 0.05`.
+
+Note: the older `eval:baseline` script compares against
+`eval/reports/baseline-2026-12-08/report.json`, where the page cases were
+unavailable and `meanScoreF1` was 1.0. With Audiveris installed those cases are
+now scored, so compare page changes against the latest checkpoint report.

@@ -46,7 +46,7 @@ try:
     from .instrument_fingering import apply_instrument_fingering
     from .hand_assignment import apply_hand_assignments, assign_hands
     from .fingering import apply_fingering, recommend_fingering
-    from .score_preprocessing import preprocess_score_image
+    from .score_preprocessing import preprocess_score_image, profile_summary
     from .tooling import tool_available, tool_executable
     from .songs import archive_song_tracks, chord_timeline, download_archive_track, search_archive_songs
     from .media import (
@@ -77,7 +77,7 @@ except ImportError:  # Running as a script (desktop bundle or `python server/mai
     from server.instrument_fingering import apply_instrument_fingering
     from server.hand_assignment import apply_hand_assignments, assign_hands
     from server.fingering import apply_fingering, recommend_fingering
-    from server.score_preprocessing import preprocess_score_image
+    from server.score_preprocessing import preprocess_score_image, profile_summary
     from server.tooling import tool_available, tool_executable
     from server.songs import archive_song_tracks, chord_timeline, download_archive_track, search_archive_songs
     from server.media import (
@@ -661,8 +661,9 @@ def recognize_score(source: Path, fallback_title: str, settings: Settings | None
         output.mkdir(parents=True, exist_ok=True)
         recognition_source = source
         review_flags: list[str] = []
+        preprocess_details: dict[str, Any] = {}
         if source.suffix.lower() != ".pdf":
-            recognition_source, review_flags = preprocess_score_image(source, workdir)
+            recognition_source, review_flags = preprocess_score_image(source, workdir, details=preprocess_details)
         try:
             result = run_guarded(
                 [command, "-batch", "-transcribe", "-export", "-output", str(output), str(recognition_source)],
@@ -748,6 +749,11 @@ def recognize_score(source: Path, fallback_title: str, settings: Settings | None
         score = parse_musicxml(candidates[0].read_bytes(), fallback_title, dedupe_omr_notes=True)
         flags = list(score.get("reviewFlags") or [])
         flags.extend(review_flags)
+        profile = str(preprocess_details.get("profile") or "default")
+        score["preprocessProfile"] = profile
+        note = profile_summary(preprocess_details)
+        if note:
+            flags.append(note)
         if any(
             marker in line.casefold()
             for line in diagnostic_lines

@@ -187,7 +187,7 @@ Known rough edge: in this build the Discover screen is not linked in the sidebar
 3. Choose the **Instrument** if you know it. Leave **Auto-detect tempo and meter** ticked for audio, or enter the tempo and time signature if your sheet shows them.
 4. Click **Analyze score**.
 5. Wait for the progress bar. You can click **Cancel** to stop.
-6. When the job finishes, Studio opens the new score. Read the **Analysis review** panel and check the highlighted notes.
+6. When the job finishes, Studio opens the new score. Read the **Analysis review** panel and check the highlighted notes. For a tilted phone photo or a low-resolution image, Sonora straightens or enlarges the page before recognition. When that happens, a review flag says what preprocessing ran, for example **Photo preprocessing ran on this page: deskewed by 2.5 degrees before recognition.**
 
 Limits for a score upload: 100 MB by default, 20 PDF pages, and images up to 10000 by 10000 pixels.
 
