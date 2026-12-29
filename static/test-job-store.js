@@ -88,3 +88,11 @@ test("index.html loads the job store before app.js", () => {
   assert.ok(helper > 0, "job-store.js script tag is missing");
   assert.ok(app > helper, "job-store.js must load before app.js");
 });
+
+
+test("countText uses the singular noun for one item and the plural otherwise", () => {
+  assert.equal(Store.countText(1, "note"), "1 note");
+  assert.equal(Store.countText(2, "note"), "2 notes");
+  assert.equal(Store.countText(0, "measure"), "0 measures");
+  assert.equal(Store.countText(1, "measure"), "1 measure");
+});

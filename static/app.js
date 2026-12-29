@@ -1024,7 +1024,7 @@
         closeDialogs();
         render();
         const guessText = project.instrumentDetection ? ` Instrument guess: ${project.instrumentDetection.instrument} (${Math.round((Number(project.instrumentDetection.confidence) || 0) * 100)}%).` : "";
-        showToast(`${project.notes.length} notes read across ${project.measureCount} measures.${guessText} Review the highlighted notes before exporting.`);
+        showToast(`${jobStoreHelpers().countText(project.notes.length, "note")} read across ${jobStoreHelpers().countText(project.measureCount, "measure")}.${guessText} Review the highlighted notes before exporting.`);
         return project;
       }
       // Reconnect to the saved job after a reload, a closed dialog, or a brief
@@ -1282,7 +1282,7 @@
           persist();
           render();
           const guessText = project.instrumentDetection ? ` Instrument guess: ${project.instrumentDetection.instrument} (${Math.round((Number(project.instrumentDetection.confidence) || 0) * 100)}%).` : "";
-          showToast(`${project.notes.length} notes transcribed across ${project.measureCount} measures.${guessText} Review the tempo, timing, and missed passages before exporting.`);
+          showToast(`${jobStoreHelpers().countText(project.notes.length, "note")} transcribed across ${jobStoreHelpers().countText(project.measureCount, "measure")}.${guessText} Review the tempo, timing, and missed passages before exporting.`);
         } catch (error) {
           showToast(`YouTube transcription failed: ${error.message}`);
         }
@@ -3377,7 +3377,7 @@
           persist();
           render();
           const guessText = project.instrumentDetection ? ` Instrument guess: ${project.instrumentDetection.instrument} (${Math.round((Number(project.instrumentDetection.confidence) || 0) * 100)}%).` : "";
-          showToast(`${project.notes.length} notes detected across ${project.measureCount} measures.${guessText} Chords and modes are ready.`);
+          showToast(`${jobStoreHelpers().countText(project.notes.length, "note")} detected across ${jobStoreHelpers().countText(project.measureCount, "measure")}.${guessText} Chords and modes are ready.`);
         } catch (error) {
           state.songLoading = false;
           state.songError = error.message;

@@ -68,5 +68,10 @@
     return label;
   }
 
-  return { KEY, KINDS, TERMINAL_STAGES, MAX_AGE_MS, MISSING_TEXT, CLOSE_PAGE_NOTE, cleanRecord, encode, decode, isStale, isTerminal, isSameRecord, progressLabel };
+  function countText(count, singular, plural = `${singular}s`) {
+    const value = Number(count) || 0;
+    return `${value} ${value === 1 ? singular : plural}`;
+  }
+
+  return { KEY, KINDS, TERMINAL_STAGES, MAX_AGE_MS, MISSING_TEXT, CLOSE_PAGE_NOTE, cleanRecord, encode, decode, isStale, isTerminal, isSameRecord, progressLabel, countText };
 });

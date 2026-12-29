@@ -48,3 +48,11 @@ test("opening Analyze keeps an expired job message and its Retry button", () => 
   assert.match(app, /if \(input\.id === "analysis-kind"\) \{\s*updateAnalysisKindUi\(\);\s*hideAnalysisRetry\(\);/);
   assert.match(app, /if \(name !== "open-analysis"\) \{\s*\$\("#analysis-kind"\)\.value = name === "open-video-analysis" \? "video" : "audio";/);
 });
+
+test("analysis result toasts use singular and plural counts", () => {
+  assert.doesNotMatch(app, /\$\{project\.notes\.length\} notes read across \$\{project\.measureCount\} measures\./);
+  assert.doesNotMatch(app, /\$\{project\.notes\.length\} notes transcribed across/);
+  assert.doesNotMatch(app, /\$\{project\.notes\.length\} notes detected across/);
+  assert.match(app, /countText\(project\.notes\.length, "note"\)/);
+  assert.match(app, /countText\(project\.measureCount, "measure"\)/);
+});

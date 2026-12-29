@@ -1,5 +1,14 @@
 # Changelog
 
+## Desktop 1.2.23 - Analysis result toasts use correct plurals (2026-12-29)
+
+- End-to-end feature audit fix: successful analysis toasts said "2 notes
+  transcribed across 1 measures" and "9 notes read across 3 measures". They now
+  say "1 measure" for one measure and keep "measures" for other counts, and
+  the note count uses the same singular and plural rule.
+- Added `SonoraJobStore.countText`, a pure unit test, and a source-level
+  regression test in `static/test-feature-audit.js`.
+
 ## Desktop 1.2.22 - Expired job message stays visible with Retry (2026-12-29)
 
 - End-to-end feature audit fix: after reopening Analyze for a saved job that
