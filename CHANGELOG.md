@@ -1,5 +1,15 @@
 # Changelog
 
+## Docs - Feature paths and practice controls (2026-12-29)
+
+- README now points YouTube download/transcription to the **Songs** screen
+  (**YouTube link** tab) and audio/video-to-score transcription to the
+  **Analyze** dialog, instead of the unreachable Discover screen.
+- `docs/USER_GUIDE.md` notes that the auto-detect timing option appears only
+  for Audio and Video, that the Practice section has Pause and Resume, and
+  that the guide shows Step X of Y. Audio and video instructions now say to
+  tick auto-detect instead of assuming it is already ticked.
+
 ## Desktop 1.2.17 - Hide cloud actions while signed out (2026-12-29)
 
 - End-to-end feature audit fix: the Account and cloud scores dialog showed

@@ -69,10 +69,10 @@ Run the backend tests with `python -m unittest discover -s server -p "test_*.py"
 - Estimate audio key and spell accidentals from pitch-class profiles; the key result is an uncalibrated review hint.
 - Search recording and public archive catalogs through MusicBrainz and the Internet Archive.
 - Preview a YouTube video using its official embed and metadata endpoint.
-- Authorized YouTube links can also be downloaded or transcribed directly by **Discover** when the operator enables it (`SONORA_ENABLE_YTDLP=true`; off by default). The app requires an explicit owner/authorization confirmation and does not bypass restrictions or paid/copyright-protected content.
-- Start an audio/video-to-score transcription from **Discover**. Choose a file you have the right to use. The server rejects mislabeled score files, unreadable score pages, videos without audio, and recordings with no detected notes. This is format and transcription validation, not an intent detector for prank/troll uploads.
+- Authorized YouTube links can also be downloaded or transcribed directly from the **Songs** screen (**YouTube link** tab) when the operator enables it (`SONORA_ENABLE_YTDLP=true`; off by default). The app requires an explicit owner/authorization confirmation and does not bypass restrictions or paid/copyright-protected content.
+- Start an audio/video-to-score transcription from the **Analyze** dialog. Choose a file you have the right to use. The server rejects mislabeled score files, unreadable score pages, videos without audio, and recordings with no detected notes. This is format and transcription validation, not an intent detector for prank/troll uploads.
 
-MusicBrainz and Internet Archive searches require an internet connection. Catalog results point to their original sources; check rights and availability there. Authorized YouTube downloads/transcriptions require the explicit confirmation shown in Discover. Sonora does not bypass paywalls or restrictions. Video processing uses FFmpeg and yt-dlp, included in the Docker image.
+MusicBrainz and Internet Archive searches require an internet connection. Catalog results point to their original sources; check rights and availability there. Authorized YouTube downloads/transcriptions require the explicit confirmation shown in the **Songs** YouTube link tab and the **Analyze** dialog. Sonora does not bypass paywalls or restrictions. Video processing uses FFmpeg and yt-dlp, included in the Docker image.
 
 ## Accounts and cloud sync
 

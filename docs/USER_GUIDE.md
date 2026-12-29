@@ -118,7 +118,7 @@ From left to right:
 The heading is **Analyze a page or recording**. The dialog has four steps listed at the top: **Choose input**, **Timing**, **Review**, and **Edit & export**.
 
 - **Choose your file**: tabs **Score**, **Audio**, and **Video** change the file picker. Click **Browse** to pick a file. Score accepts images (PNG, JPG, TIF, BMP), PDF, and MusicXML/XML. A MusicXML or XML file is read in your browser and does not use the server. Audio accepts WAV, MP3, M4A, FLAC, OGG, AIFF, and AIF. Video accepts MP4, MOV, M4V, MKV, WebM, and AVI.
-- **Input and timing**: choose **Input type**, **Instrument** (Auto-detect, Piano, Guitar, Violin, Flute, Other), **Tempo · BPM**, and **Time signature**. Tick **Auto-detect tempo and meter** to let Sonora estimate them. This is best for audio and video.
+- **Input and timing**: choose **Input type**, **Instrument** (Auto-detect, Piano, Guitar, Violin, Flute, Other), **Tempo · BPM**, and **Time signature**. Tick **Auto-detect tempo and meter** to let Sonora estimate them. This is best for audio and video. The auto-detect option appears only for Audio and Video.
 - **Instrument range**: after transcription, Sonora removes notes outside the chosen instrument's sounding range: Piano A0 to C8, Guitar E2 to E6, Violin G3 to G7, Flute C4 to C7. **Other** keeps every note. **Auto-detect** uses the range of the instrument it guesses. If every detected note is outside the range, the job stops with a message when you chose an instrument yourself. If you left **Auto-detect** on, Sonora keeps all notes as **Other** and adds a review flag with the guessed instrument and its range.
 - The main button says **Analyze score** for a score file and **Transcribe performance** for audio or video.
 - While the job runs, a progress bar shows the stage, percent, queue position, and time estimate. **Cancel** stops the job, and it still works after a reload.
@@ -184,7 +184,7 @@ Known rough edge: in this build the Discover screen is not linked in the sidebar
 
 1. Click **Analyze** in the top bar. If you have a score open, you can also click **Analyze another file**.
 2. Keep the **Score** tab selected. Click **Browse** and pick your image or PDF.
-3. Choose the **Instrument** if you know it. Leave **Auto-detect tempo and meter** ticked for audio, or enter the tempo and time signature if your sheet shows them.
+3. Choose the **Instrument** if you know it. Tick **Auto-detect tempo and meter** for audio, or enter the tempo and time signature if you know them.
 4. Click **Analyze score**.
 5. Wait for the progress bar. You can click **Cancel** to stop.
 6. When the job finishes, Studio opens the new score. Read the **Analysis review** panel and check the highlighted notes. For a tilted phone photo or a low-resolution image, Sonora straightens or enlarges the page before recognition. When that happens, a review flag says what preprocessing ran, for example **Photo preprocessing ran on this page: deskewed by 2.5 degrees before recognition.**
@@ -195,7 +195,7 @@ Limits for a score upload: 100 MB by default, 20 PDF pages, and images up to 100
 
 1. Click **Analyze**.
 2. Click the **Audio** tab. Pick an MP3, WAV, M4A, FLAC, OGG, or AIFF file.
-3. Choose **Instrument**, or leave **Auto-detect**. Enter **Tempo · BPM** and **Time signature**, or keep **Auto-detect tempo and meter** ticked.
+3. Choose **Instrument**, or leave **Auto-detect**. Enter **Tempo · BPM** and **Time signature**, or tick **Auto-detect tempo and meter** to estimate them from the file.
 4. Click **Transcribe performance**.
 5. Wait for the job. The first audio job is slower because the server loads the note model.
 6. Check the **Instrument guess** card, the **Analysis review** panel, the confidence card, and the notes. Each flagged note gives its reason. The word **High**, **Medium**, or **Check this** and the average note activation are hints, not a proof that a note is right.
@@ -342,8 +342,8 @@ Open a score, then click **Practice** in the sidebar. The **Practice room** head
 3. On a Piano score, choose **Hands**: **Both hands**, **Right hand**, or **Left hand**.
 4. Choose **Practice speed** (Slow · 0.5×, Steady · 0.75×, Score tempo · 1×, Quick · 1.25×) or type a **Tempo override** from 20 to 300.
 5. Tick **Metronome**, **1-bar count-in**, or **Repeat this section** as needed.
-6. Click **▶ Play section** in the top right. It changes to **■ Stop** while playing.
-7. Tap a note in the list to hear it alone. The guide shows the current note with key, finger, and hand move, plus a **Next up** strip.
+6. Click **▶ Play section** in the top right. It changes to **■ Stop** while playing, and **Pause** appears beside it. Click **Pause** to keep your place, then **Resume** to continue from there.
+7. Tap a note in the list to hear it alone. The guide shows the current step with key, finger, and hand move, a **Step X of Y** counter, plus a **Next up** strip.
 
 ### Guided coach
 
