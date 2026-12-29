@@ -1,5 +1,14 @@
 # Changelog
 
+## Desktop 1.2.15 - Guide counters count steps, not notes (2026-12-29)
+
+- End-to-end feature audit fix: the Studio Note guide and the Practice section
+  guide counted grouped coach steps but labelled them as notes, so a score with
+  chords showed a total smaller than its note count (for example "Note 1 of
+  25" on a 26-note score). Both guides now say "Step X of Y", matching the
+  Guided coach counter and what the guide actually advances through.
+- Added a source-scan regression test in `static/test-feature-audit.js`.
+
 ## Desktop 1.2.14 - Analyze timing controls follow the input type (2026-12-29)
 
 - End-to-end feature audit fix: the Analyze dialog showed the "Auto-detect tempo

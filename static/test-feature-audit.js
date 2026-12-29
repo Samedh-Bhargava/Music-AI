@@ -19,3 +19,10 @@ test("auto-detect tempo and meter is hidden on the score tab and shown for audio
   assert.match(app, /if \(input\.id === "analysis-kind"\) \{\s*updateAnalysisKindUi\(\);/);
   assert.match(app, /else \{\s*updateAnalysisKindUi\(\);\s*\}\s*openDialog\("analysis-dialog"\);/);
 });
+
+test("guide step counters say Step X of Y because one step can hold a chord", () => {
+  assert.doesNotMatch(app, /Note \$\{index \+ 1\} of \$\{steps\.length\}/);
+  assert.doesNotMatch(app, /Note \$\{focusIndex \+ 1\} of \$\{steps\.length\}/);
+  assert.match(app, /Step \$\{index \+ 1\} of \$\{steps\.length\}/);
+  assert.match(app, /Step \$\{focusIndex \+ 1\} of \$\{steps\.length\}/);
+});
