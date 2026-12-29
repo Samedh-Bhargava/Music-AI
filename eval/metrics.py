@@ -186,6 +186,21 @@ def _staff_of(note: dict[str, Any]) -> str | None:
     return str(staff)
 
 
+def start_alignment_ms(
+    reference: list[dict[str, Any]],
+    predicted: list[dict[str, Any]],
+    pairs: list[tuple[int, int]],
+) -> dict[str, float | None]:
+    """Mean and max absolute onset error in milliseconds over matched pairs."""
+    if not pairs:
+        return {"mean_ms": None, "max_ms": None}
+    errors = [
+        abs(float(predicted[pi].get("start", 0.0)) - float(reference[ri].get("start", 0.0))) * 1000.0
+        for ri, pi in pairs
+    ]
+    return {"mean_ms": round(sum(errors) / len(errors), 2), "max_ms": round(max(errors), 2)}
+
+
 def summarize_match(result: MatchResult) -> dict[str, float]:
     return {
         "tp": result.tp,

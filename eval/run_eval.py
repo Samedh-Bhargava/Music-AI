@@ -30,6 +30,7 @@ from .groundtruth import parse_musicxml_truth
 from .metrics import (
     match_score_events,
     match_time_events,
+    start_alignment_ms,
     ornament_recall,
     rhythm_accuracy_score,
     staff_preservation,
@@ -164,21 +165,63 @@ def score_audio_case(case: dict[str, Any], case_dir: Path) -> dict[str, Any]:
         for n in truth["notes"]
     ]
     predicted_score = _production_import_events(score)
+
+    # ACC-4: second pass with Auto-detect tempo and meter, the default the
+    # user sees when the tempo fields are left blank.
+    auto_started = time.time()
+    auto_score, _auto_confidence = transcribe_audio(
+        case_dir / case["input"], f"{case['name']} (auto)", None, None, case.get("instrument", "Piano")
+    )
+    auto_elapsed = time.time() - auto_started
+    auto_tempo = int(auto_score.get("tempo") or 120)
+    auto_meter = str(auto_score.get("meter") or "4/4")
+    try:
+        auto_numerator, auto_denominator = (int(part) for part in auto_meter.split("/"))
+        auto_bar_beats = auto_numerator * 4 / auto_denominator
+    except (ValueError, ZeroDivisionError):
+        auto_bar_beats = float(case["beats_per_bar"])
+    auto_predicted = _score_to_time_events(auto_score.get("notes", []), auto_tempo, auto_bar_beats)
+    auto_onset = match_time_events(reference, auto_predicted, require_offset=False)
+    auto_offset = match_time_events(reference, auto_predicted, require_offset=True)
+    auto_predicted_score = _production_import_events(auto_score)
+    source_starts = [
+        float(note["sourceStartSeconds"])
+        for note in auto_score.get("notes", [])
+        if isinstance(note.get("sourceStartSeconds"), (int, float))
+    ]
+    first_source_start = min(source_starts) if source_starts else 0.0
+    truth_first_start = min((event["start"] for event in reference), default=0.0)
+    tempo_error = abs(float(auto_tempo) - float(case["tempo"]))
     return {
         "name": case["name"],
         "kind": "audio",
         "categories": case.get("categories", []),
         "status": "ok",
         "elapsedSeconds": round(elapsed, 2),
+        "autoElapsedSeconds": round(auto_elapsed, 2),
         "referenceNotes": len(reference),
         "predictedNotes": len(predicted),
         "onset": summarize_match(onset),
         "offset": summarize_match(offset),
+        "noteStartAlignment": start_alignment_ms(reference, predicted, onset.matched_pairs),
         "rhythm": rhythm_accuracy_score(truth_score, predicted_score),
         "tuplet": tuplet_recall(truth_score, predicted_score),
         "ornaments": ornament_recall(truth_score, predicted_score),
         "keyMatch": score.get("key") == truth.get("key"),
         "meterMatch": score.get("meter") == truth.get("meter"),
+        "autoTiming": {
+            "tempo": auto_tempo,
+            "meter": auto_meter,
+            "tempoErrorBpm": round(tempo_error, 2),
+            "tempoWithin5Percent": tempo_error <= 0.05 * float(case["tempo"]),
+            "meterMatch": auto_meter == truth.get("meter"),
+            "firstBeatOffsetMs": round(abs(first_source_start - truth_first_start) * 1000.0, 2),
+            "onset": summarize_match(auto_onset),
+            "offset": summarize_match(auto_offset),
+            "noteStartAlignment": start_alignment_ms(reference, auto_predicted, auto_onset.matched_pairs),
+            "rhythm": rhythm_accuracy_score(truth_score, auto_predicted_score),
+            "tuplet": tuplet_recall(truth_score, auto_predicted_score),
+        },
         "mir_eval": _mir_eval_cross_check(reference, predicted),
     }
 
@@ -337,6 +380,16 @@ def aggregate(results: list[dict[str, Any]]) -> dict[str, Any]:
         "meanTupletRecall": mean(["tuplet", "recall"]),
         "meanOrnamentRecall": mean(["ornaments", "recall"]),
         "meanStaffPreservation": mean(["staffPreservation"]),
+        "meanAutoTimingOnsetF1": mean(["autoTiming", "onset", "f1"]),
+        "meanAutoTimingOffsetF1": mean(["autoTiming", "offset", "f1"]),
+        "meanAutoTimingRhythmScore": mean(["autoTiming", "rhythm", "score"]),
+        "meanTempoErrorBpm": mean(["autoTiming", "tempoErrorBpm"]),
+        "tempoWithin5PercentRate": mean(["autoTiming", "tempoWithin5Percent"]),
+        "autoMeterMatchRate": mean(["autoTiming", "meterMatch"]),
+        "meterMatchRate": mean(["meterMatch"]),
+        "meanNoteStartErrorMs": mean(["noteStartAlignment", "mean_ms"]),
+        "meanAutoNoteStartErrorMs": mean(["autoTiming", "noteStartAlignment", "mean_ms"]),
+        "meanFirstBeatOffsetMs": mean(["autoTiming", "firstBeatOffsetMs"]),
         "byKind": {
             kind: {
                 "cases": len(items),
@@ -382,6 +435,16 @@ def render_markdown(report: dict[str, Any]) -> str:
         ("meanTupletRecall", "Mean tuplet recall"),
         ("meanOrnamentRecall", "Mean ornament recall"),
         ("meanStaffPreservation", "Mean staff preservation"),
+        ("meanAutoTimingOnsetF1", "Mean auto-timing onset F1"),
+        ("meanAutoTimingOffsetF1", "Mean auto-timing offset F1"),
+        ("meanAutoTimingRhythmScore", "Mean auto-timing rhythm score"),
+        ("meanTempoErrorBpm", "Mean tempo error (BPM)"),
+        ("tempoWithin5PercentRate", "Tempo within 5 percent rate"),
+        ("autoMeterMatchRate", "Auto meter match rate"),
+        ("meterMatchRate", "Meter match rate (given timing)"),
+        ("meanNoteStartErrorMs", "Mean note start error (ms)"),
+        ("meanAutoNoteStartErrorMs", "Mean auto-timing note start error (ms)"),
+        ("meanFirstBeatOffsetMs", "Mean first beat offset error (ms)"),
     ]:
         value = agg.get(key)
         lines.append(f"| {label} | {'—' if value is None else value} |")
@@ -448,6 +511,9 @@ def compare_reports(current: dict[str, Any], baseline: dict[str, Any]) -> list[d
     for key in (
         "meanAudioKeyMatch", "meanOnsetF1", "meanOffsetF1", "meanScoreF1", "meanRhythmScore",
         "meanTupletRecall", "meanOrnamentRecall", "meanStaffPreservation",
+        "meanAutoTimingOnsetF1", "meanAutoTimingOffsetF1", "meanAutoTimingRhythmScore",
+        "meanTempoErrorBpm", "tempoWithin5PercentRate", "autoMeterMatchRate", "meterMatchRate",
+        "meanNoteStartErrorMs", "meanAutoNoteStartErrorMs", "meanFirstBeatOffsetMs",
     ):
         cur, base = cur_agg.get(key), base_agg.get(key)
         if isinstance(cur, (int, float)) and isinstance(base, (int, float)):

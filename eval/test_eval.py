@@ -14,6 +14,7 @@ from eval.metrics import (
     ornament_recall,
     rhythm_accuracy_score,
     staff_preservation,
+    start_alignment_ms,
     tuplet_recall,
 )
 
@@ -79,6 +80,21 @@ class MetricsTests(unittest.TestCase):
         ornament = ornament_recall(reference, predicted)
         self.assertEqual(ornament["recall"], 0.0)
 
+    def test_start_alignment_reports_mean_and_max_error_in_milliseconds(self):
+        reference = [
+            {"pitch": 60, "start": 0.0, "end": 0.5},
+            {"pitch": 64, "start": 0.5, "end": 1.0},
+        ]
+        predicted = [
+            {"pitch": 60, "start": 0.01, "end": 0.5},
+            {"pitch": 64, "start": 0.52, "end": 1.0},
+        ]
+        result = match_time_events(reference, predicted)
+        alignment = start_alignment_ms(reference, predicted, result.matched_pairs)
+        self.assertAlmostEqual(alignment["mean_ms"], 15.0, places=2)
+        self.assertAlmostEqual(alignment["max_ms"], 20.0, places=2)
+        self.assertEqual(start_alignment_ms(reference, predicted, []), {"mean_ms": None, "max_ms": None})
+
     def test_staff_preservation_uses_hand_fallback(self):
         reference = [{"pitch": 60, "measure": 1, "beat": 0, "duration": 1, "staff": "2"}]
         predicted = [{"pitch": 60, "measure": 1, "beat": 0, "duration": 1, "hand": "L"}]
@@ -135,6 +151,53 @@ class AggregateTests(unittest.TestCase):
         ])
 
         self.assertEqual(result["meanAudioKeyMatch"], 0.5)
+
+    def test_auto_timing_metrics_roll_up_from_audio_cases(self):
+        result = aggregate([
+            {
+                "kind": "audio",
+                "status": "ok",
+                "meterMatch": True,
+                "noteStartAlignment": {"mean_ms": 10.0, "max_ms": 20.0},
+                "autoTiming": {
+                    "tempoErrorBpm": 2.0,
+                    "tempoWithin5Percent": True,
+                    "meterMatch": True,
+                    "firstBeatOffsetMs": 12.0,
+                    "onset": {"f1": 0.9},
+                    "offset": {"f1": 0.8},
+                    "noteStartAlignment": {"mean_ms": 15.0, "max_ms": 30.0},
+                    "rhythm": {"score": 0.5},
+                },
+            },
+            {
+                "kind": "audio",
+                "status": "ok",
+                "meterMatch": False,
+                "noteStartAlignment": {"mean_ms": 30.0, "max_ms": 40.0},
+                "autoTiming": {
+                    "tempoErrorBpm": 6.0,
+                    "tempoWithin5Percent": False,
+                    "meterMatch": False,
+                    "firstBeatOffsetMs": 24.0,
+                    "onset": {"f1": 0.5},
+                    "offset": {"f1": 0.4},
+                    "noteStartAlignment": {"mean_ms": 25.0, "max_ms": 50.0},
+                    "rhythm": {"score": 1.0},
+                },
+            },
+        ])
+
+        self.assertEqual(result["meanAutoTimingOnsetF1"], 0.7)
+        self.assertEqual(result["meanAutoTimingOffsetF1"], 0.6)
+        self.assertEqual(result["meanAutoTimingRhythmScore"], 0.75)
+        self.assertEqual(result["meanTempoErrorBpm"], 4.0)
+        self.assertEqual(result["tempoWithin5PercentRate"], 0.5)
+        self.assertEqual(result["meterMatchRate"], 0.5)
+        self.assertEqual(result["autoMeterMatchRate"], 0.5)
+        self.assertEqual(result["meanNoteStartErrorMs"], 20.0)
+        self.assertEqual(result["meanAutoNoteStartErrorMs"], 20.0)
+        self.assertEqual(result["meanFirstBeatOffsetMs"], 18.0)
 
 
 class SheetPageCaseTests(unittest.TestCase):
