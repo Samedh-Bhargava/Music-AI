@@ -1,5 +1,15 @@
 # Changelog
 
+## Desktop 1.2.16 - Pause and resume in the Practice section (2026-12-29)
+
+- End-to-end feature audit fix: the Practice section only offered Play and Stop,
+  while the Studio play deck also offered Pause and Resume for a score
+  playback session. The Practice section now shows a Pause button while a
+  section or score plays and a Resume button while it is paused, using the same
+  Play and Stop area and the same live status line. Pause, Resume, and Stop
+  keep the loop, count-in, speed, and tempo settings.
+- Added a source-scan regression test in `static/test-feature-audit.js`.
+
 ## Desktop 1.2.15 - Guide counters count steps, not notes (2026-12-29)
 
 - End-to-end feature audit fix: the Studio Note guide and the Practice section

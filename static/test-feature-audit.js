@@ -26,3 +26,10 @@ test("guide step counters say Step X of Y because one step can hold a chord", ()
   assert.match(app, /Step \$\{index \+ 1\} of \$\{steps\.length\}/);
   assert.match(app, /Step \$\{focusIndex \+ 1\} of \$\{steps\.length\}/);
 });
+
+test("Practice section has a Pause and Resume control wired to playback state", () => {
+  assert.match(app, /id="practice-pause"/);
+  assert.match(app, /\$\$\("#play-pause, #practice-pause"\)/);
+  assert.match(app, /const sectionSessionActive = Boolean\(\(state\.playing && state\.playback\?\.context !== "song"\) \|\| state\.playbackPaused\)/);
+  assert.match(app, /practiceStatus\.textContent = state\.playbackPaused \? "Paused"/);
+});
