@@ -314,6 +314,19 @@ class DeploymentFileTests(unittest.TestCase):
         self.assertIn("basic-pitch", requirements)
         self.assertIn("uvicorn", requirements)
 
+    def test_basic_pitch_install_requires_python_311_in_requirements_and_docs(self):
+        requirements = (ROOT / "server" / "requirements.txt").read_text(encoding="utf-8")
+        self.assertIn("Python 3.11 is required", requirements)
+        self.assertIn("TensorFlow <2.15.1", requirements)
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("FROM python:3.11", dockerfile)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("python3.11 -m venv", readme)
+        self.assertIn("Python 3.11", readme)
+        guide = (ROOT / "docs" / "SONORA_GUIDE.md").read_text(encoding="utf-8")
+        self.assertIn("python3.11 -m venv", guide)
+        self.assertIn("TensorFlow <2.15.1", guide)
+
     def test_compose_stays_loopback_only(self):
         text = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
         self.assertIn("127.0.0.1:8000:8000", text)

@@ -1,5 +1,20 @@
 # Changelog
 
+## Setup - Basic Pitch needs Python 3.11 (2026-12-30)
+
+- Documented and pinned the Python 3.11 requirement for server installs.
+  Basic Pitch 0.4.0 is the latest release and requires TensorFlow <2.15.1,
+  which has no Python 3.12 packages, so `pip install -r server/requirements.txt`
+  fails on Python 3.12. The Docker image and the direct server setup now both
+  use Python 3.11; the desktop build keeps its Python 3.12 ONNX Runtime bundle.
+- Added the direct server setup steps to `README.md` and
+  `docs/SONORA_GUIDE.md`, a requirement note in `server/requirements.txt`,
+  and a deployment test that checks the requirement and setup docs.
+- Verified real Basic Pitch 0.4.0 and TensorFlow 2.15.0 on Python 3.11 with
+  WAV, MP3, MP4, silent video, and YouTube transcription jobs, and real
+  Audiveris 5.7.0 on PNG and PDF pages plus a cancelled OMR job. No runtime
+  code change was needed.
+
 ## Desktop 1.2.28 - Finished jobs expire while the server keeps running (2026-12-29)
 
 - Security audit fix: finished jobs were only swept on server shutdown, so a

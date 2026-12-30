@@ -14,7 +14,16 @@ The recommended setup is Docker Desktop with Docker Compose:
 
 The first build downloads Python dependencies, the Basic Pitch model package, and the Audiveris installer. Audio inference runs locally on the server CPU and can take time; a GPU is not required. The compose port is bound to the local computer only by default.
 
-To run the server directly without Docker, use `python -m server.main` (or `python server/main.py`). It reads `PORT` and `HOST` and binds `0.0.0.0` on that port; a public bind is refused unless `SONORA_REQUIRE_AUTH=true`. For a local-only run use `python -m server.main --host 127.0.0.1`. To run Sonora on a permanent cloud host so the website and phone do not need this computer, follow [DEPLOY.md](DEPLOY.md).
+To run the server directly without Docker, use a Python 3.11 environment. Basic Pitch 0.4.0 is the latest release and requires TensorFlow <2.15.1, which has no Python 3.12 packages. The Docker image also uses Python 3.11.
+
+```bash
+python3.11 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r server/requirements.txt
+python -m server.main --host 127.0.0.1
+```
+
+On Windows, install Python 3.11 from https://www.python.org/downloads/, then use `py -3.11 -m venv .venv` and `.venv\Scripts\activate` in place of the first two commands. Video analysis also needs FFmpeg and ffprobe, and score recognition needs Audiveris with Java (both are included in the Docker image). The server reads `PORT` and `HOST` and binds `0.0.0.0` on that port; a public bind is refused unless `SONORA_REQUIRE_AUTH=true`. Use `python -m server.main --host 127.0.0.1` for a local-only run. To run Sonora on a permanent cloud host so the website and phone do not need this computer, follow [DEPLOY.md](DEPLOY.md).
 
 Open `index.html` directly if you only need the score editor. The analysis server address is not user-configurable; when served by Docker or a hosted deployment, the app connects to that same server.
 
@@ -144,4 +153,4 @@ All settings are environment variables with conservative defaults (see `server/c
 
 ## Model versions and licenses
 
-The container uses Python 3.11, Basic Pitch 0.4.0, and the official Audiveris 5.7.0 Ubuntu 22.04 package (SHA-256 verified at build time). Basic Pitch is Apache-2.0; Audiveris is AGPL-3.0-or-later. Review their licenses and source-distribution obligations before redistributing a container that includes either program. See `THIRD_PARTY.md` for the full component list and `CHANGELOG.md` for release notes.
+The container and direct server installs use Python 3.11, Basic Pitch 0.4.0, and the official Audiveris 5.7.0 Ubuntu 22.04 package (SHA-256 verified at build time). Basic Pitch 0.4.0 needs TensorFlow <2.15.1, so a direct server install must use Python 3.11; the desktop build uses Python 3.12 with the Basic Pitch ONNX model path instead. Basic Pitch is Apache-2.0; Audiveris is AGPL-3.0-or-later. Review their licenses and source-distribution obligations before redistributing a container that includes either program. See `THIRD_PARTY.md` for the full component list and `CHANGELOG.md` for release notes.

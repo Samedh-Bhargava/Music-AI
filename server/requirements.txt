@@ -1,3 +1,8 @@
+# Python 3.11 is required for this Basic Pitch stack.
+# Basic Pitch 0.4.0 is the latest release and requires TensorFlow <2.15.1.
+# TensorFlow <2.15.1 has no Python 3.12 packages, so install this file in a
+# Python 3.11 virtual environment (or use the Python 3.11 Docker image).
+# The desktop build uses its own Python 3.12 bundle with ONNX Runtime instead.
 fastapi==0.115.12
 uvicorn[standard]==0.34.0
 python-multipart==0.0.20

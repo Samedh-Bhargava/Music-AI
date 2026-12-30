@@ -482,6 +482,21 @@ Rules for the cloud: do not set `PORT` (the host sets it). Do not set `SONORA_AL
 
 The Docker image already includes Audiveris, Basic Pitch, ffmpeg, ffprobe, Tesseract, and Java. You do not install them on the host.
 
+### Run the server without Docker
+
+The direct server install needs Python 3.11. Basic Pitch 0.4.0 is the latest release and requires TensorFlow <2.15.1, which has no Python 3.12 packages. The Docker image also uses Python 3.11.
+
+On Linux or macOS:
+
+```bash
+python3.11 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r server/requirements.txt
+python -m server.main --host 127.0.0.1
+```
+
+On Windows, install Python 3.11 from https://www.python.org/downloads/, then use `py -3.11 -m venv .venv` and `.venv\Scripts\activate` in place of the first two commands. Open `http://127.0.0.1:8000`. Video analysis also needs FFmpeg and ffprobe, and score recognition needs Audiveris with Java. The Docker image includes both.
+
 ---
 
 ## 12. What is not done yet
