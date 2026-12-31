@@ -1,1 +1,50 @@
-docker compose up --build
+import asyncio
+import shutil
+import tempfile
+import uuid
+from pathlib import Path
+from typing import Literal
+
+JobKind = Literal["audio", "video", "sheet", "youtube"]
+
+class JobStore:
+    def __init__(self) -> None:
+        self.jobs: dict[str, dict] = {}
+        self.semaphore = asyncio.Semaphore(1)  # SONORA_ANALYSIS_CONCURRENCY=1
+
+    async def submit(self, kind: JobKind, upload_path: Path, params: dict) -> str:
+        job_id = str(uuid.uuid4())
+        self.jobs[job_id] = {
+            "status": "queued",
+            "stage": "queued",
+            "percent": 0,
+            "cancelled": False,
+            "result": None,
+        }
+        asyncio.create_task(self._run(job_id, kind, upload_path, params))
+        return job_id
+
+    async def _run(self, job_id: str, kind: JobKind, upload_path: Path, params: dict) -> None:
+        job = self.jobs[job_id]
+        work_dir = Path(tempfile.mkdtemp(prefix=f"sonora-{job_id}-"))
+        try:
+            async with self.semaphore:
+                if job["cancelled"]:
+                    job["status"] = "cancelled"
+                    return
+                job.update(status="running", stage="preprocess", percent=15)
+
+                if kind in ("audio", "video", "youtube"):
+                    # 1. Extract/normalize WAV with ffmpeg (respecting duration limits)
+                    # 2. Run Basic Pitch inference + key/quantization hints
+                    job.update(stage="transcription", percent=70)
+                elif kind == "sheet":
+                    # 1. Upscale/sharpen raster pages (up to 4500px)
+                    # 2. Invoke Audiveris CLI -> MusicXML -> deduplicate noteheads
+                    job.update(stage="omr", percent=70)
+
+                job.update(status="completed", stage="done", percent=100, result={"score": {}})
+        finally:
+            shutil.rmtree(work_dir, ignore_errors=True)
+            upload_path.unlink(missing_ok=True)
+
