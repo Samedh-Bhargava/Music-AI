@@ -318,6 +318,9 @@ button.chord-chip:hover { border-color: #a9c8b7; background: #f2f8f4; }
 .piano-key.chord-tone.active { background: #5ac08b; border-color: #2f7f55; }
 .piano-now { margin: 4px 12px 0; padding: 8px 10px; border: 1px solid #d9e6dd; border-radius: 9px; background: #f4f8f5; color: #24503d; font-size: 12px; font-weight: 700; min-height: 34px; }
 .piano-card .card-head { flex-wrap: wrap; gap: 8px; }
+.piano-keyboard.is-fit { min-width: 0; }
+.piano-keyboard.is-fit .piano-white { font-size: 5.5px; padding: 120px 0 0; }
+.piano-keyboard.is-fit .piano-black { font-size: 4.5px; padding: 66px 0 0; }
 .legend-chord { background: #5b93c7; }
 .checkpoint-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 11.5px; }
 .play-deck .checkpoint-row { color: #cfe2d7; }
