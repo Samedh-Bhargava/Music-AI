@@ -13,16 +13,35 @@ let pythonPort = 0;
 const isDev = !app.isPackaged;
 const isMac = process.platform === 'darwin';
 
-function findFreePort() {
+// Use a stable local port so the app keeps the same browser origin between
+// launches. localStorage saves (scores, settings) are stored per origin, so a
+// random port made saved scores disappear on the next launch.
+const LOCAL_APP_PORTS = [47821, 47822, 47823, 47824];
+
+function canUsePort(port) {
   return new Promise((resolve) => {
     const server = net.createServer();
     server.unref();
-    server.on('error', () => resolve(8000));
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address();
-      server.close(() => resolve(port));
-    });
+    server.once('error', () => resolve(false));
+    server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)));
   });
+}
+
+function findFreePort() {
+  return (async () => {
+    for (const port of LOCAL_APP_PORTS) {
+      if (await canUsePort(port)) return port;
+    }
+    return new Promise((resolve) => {
+      const server = net.createServer();
+      server.unref();
+      server.on('error', () => resolve(47821));
+      server.listen(0, '127.0.0.1', () => {
+        const { port } = server.address();
+        server.close(() => resolve(port));
+      });
+    });
+  })();
 }
 
 function bundledPython() {

@@ -87,15 +87,17 @@
   }
 
   function activePartIds(project) {
-    const parts = ensureProjectParts(project);
+    // Use the parts already attached to the project when present. Rebuilding
+    // them for every note made large scores quadratic.
+    const parts = Array.isArray(project?.parts) && project.parts.length ? project.parts : ensureProjectParts(project);
     const solo = parts.filter(part => part.solo).map(part => part.id);
     if (solo.length) return solo;
     return parts.filter(part => !part.muted).map(part => part.id);
   }
 
   function partForNote(project, note) {
-    const parts = ensureProjectParts(project);
-    const id = String(note?.part || parts[0].id);
+    const parts = Array.isArray(project?.parts) && project.parts.length ? project.parts : ensureProjectParts(project);
+    const id = String(note?.part || parts[0]?.id || DEFAULT_PART_ID);
     return parts.find(part => part.id === id) || parts[0];
   }
 

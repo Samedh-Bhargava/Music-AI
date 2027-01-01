@@ -51,9 +51,24 @@ async function startPythonServer(): Promise<number> {
     const serverScript = getServerScript();
     const projectRoot = getProjectRoot();
 
-    // Find a free port
-    const { port: freePort } = require('get-port-sync') || { port: 0 };
-    const port = freePort || 8000;
+    // Use a stable local port so the app keeps the same browser origin between
+    // launches. localStorage saves (scores, settings) are stored per origin.
+    const stablePorts = [47821, 47822, 47823, 47824];
+    const net = require('net');
+    const canUsePort = (port: number) => new Promise<boolean>((resolve) => {
+      const server = net.createServer();
+      server.unref();
+      server.once('error', () => resolve(false));
+      server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)));
+    });
+    let port = 0;
+    for (const candidate of stablePorts) {
+      if (await canUsePort(candidate)) { port = candidate; break; }
+    }
+    if (!port) {
+      const { port: freePort } = require('get-port-sync') || { port: 0 };
+      port = freePort || 8000;
+    }
 
     const args = [serverScript, '--port', port.toString(), '--host', '127.0.0.1', '--desktop', '--root', projectRoot];
 

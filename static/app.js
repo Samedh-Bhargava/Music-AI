@@ -1,6 +1,7 @@
 (() => {
       "use strict";
       const STORAGE_KEY = "sonora.score-studio.v1";
+      const CHECKPOINT_KEY = "sonora.playback-checkpoints.v1";
       const PRACTICE_HISTORY_KEY = "sonora.practice-history.v1";
       const CLOUD_SESSION_KEY = "sonora.cloud-session.v1";
       const SUPABASE_URL = "https://wltervpxulekpwsxrope.supabase.co";
@@ -21,7 +22,7 @@
       const RANGES = { Piano: [21, 108], Guitar: [40, 88], Violin: [55, 103], Flute: [60, 96], Other: [0, 127] };
       const KEY_FIFTHS = { "C major": 0, "G major": 1, "D major": 2, "A major": 3, "E major": 4, "B major": 5, "F# major": 6, "C# major": 7, "F major": -1, "Bb major": -2, "Eb major": -3, "Ab major": -4, "Db major": -5, "Gb major": -6, "Cb major": -7, "A minor": 0, "E minor": 1, "B minor": 2, "F# minor": 3, "C# minor": 4, "G# minor": 5, "D# minor": 6, "A# minor": 7, "D minor": -1, "G minor": -2, "C minor": -3, "F minor": -4, "Bb minor": -5, "Eb minor": -6, "Ab minor": -7 };
       const PIANO_KEY_MAP = { z: 60, s: 61, x: 62, d: 63, c: 64, v: 65, g: 66, b: 67, h: 68, n: 69, j: 70, m: 71, q: 72, "2": 73, w: 74, "3": 75, e: 76, r: 77, "5": 78, t: 79, "6": 80, y: 81, "7": 82, u: 83, i: 84 };
-      const state = { projects: [], currentId: null, view: "studio", filter: "", undo: [], redo: [], audio: null, sources: [], sampleBuffers: new Map(), sampleLoading: new Map(), samplePromise: null, playTimer: null, stopTimer: null, playbackScheduleTimer: null, playbackFrame: null, playback: null, playing: false, playbackPaused: false, pausedPlayback: null, playStarted: 0, playLength: 0, playbackStartBeat: 0, playbackEndBeat: 0, practiceStart: 1, practiceEnd: 0, practiceSpeed: 1, practiceHand: "both", practiceLoop: false, pendingDeleteId: null, deletedIds: [], noteNamesVisible: false, notePage: 0, selectedNoteIds: new Set(), reviewHidden: false, toastTimer: null, apiHealth: null, analysisRunning: false, needsSignIn: false, songProjectId: null, songInstrumentProjectId: null, songTab: "upload", songMode: "medium", songInstrument: "Piano", songAnalyzeInstrument: "Auto", songView: "tab", guitarTuning: "standard", guitarCapo: 0, songLoop: false, songCountIn: false, songSpeed: 1, songLoopStart: 1, songLoopEnd: 0, songCountInToken: null, songSearchResults: [], songTracks: null, songActiveTrack: null, songPreview: null, songAudioUrls: {}, songJob: null, songLoading: false, songShowAll: false, songHydrating: null, practiceTool: "section", practiceFocusId: null, practiceTempo: null, practiceMetronome: false, practiceCountIn: false, loopPass: 0, practiceHistory: [], coach: null, coachFeedback: null, coachSaved: false, coachMidiStatus: "", micStatus: "", micListening: false, micPending: [], coachTiming: [], coachHistoryEntry: null, midiAccess: null, chordRound: null, chordSelected: [], externalPiano: { supported: null, status: "idle", devices: [], selectedId: "", connectedId: "", connectedName: "", message: "", playing: false, paused: false, playingProjectId: null, progress: { percent: 0, measure: 1, beat: 0, playheadSeconds: 0 }, tempo: null, velocity: 100, transpose: 0, hand: "both", partId: "all", staff: "all", canPlay: false, summary: null }, cloud: { config: null, session: null, user: null, ready: false, syncTimer: null, syncing: false, syncAgain: false } };
+      const state = { projects: [], currentId: null, view: "studio", filter: "", undo: [], redo: [], audio: null, sources: [], sampleBuffers: new Map(), sampleLoading: new Map(), samplePromise: null, playTimer: null, stopTimer: null, playbackScheduleTimer: null, playbackFrame: null, playback: null, playing: false, playbackPaused: false, pausedPlayback: null, playStarted: 0, playLength: 0, playbackStartBeat: 0, playbackEndBeat: 0, practiceStart: 1, practiceEnd: 0, practiceSpeed: 1, practiceHand: "both", practiceLoop: false, showChordKeys: false, animatePiano: true, playbackPart: "all", checkpoints: {}, pendingDeleteId: null, deletedIds: [], noteNamesVisible: false, notePage: 0, selectedNoteIds: new Set(), reviewHidden: false, toastTimer: null, apiHealth: null, analysisRunning: false, needsSignIn: false, songProjectId: null, songInstrumentProjectId: null, songTab: "upload", songMode: "medium", songInstrument: "Piano", songAnalyzeInstrument: "Auto", songView: "tab", guitarTuning: "standard", guitarCapo: 0, songLoop: false, songCountIn: false, songSpeed: 1, songLoopStart: 1, songLoopEnd: 0, songCountInToken: null, songSearchResults: [], songTracks: null, songActiveTrack: null, songPreview: null, songAudioUrls: {}, songJob: null, songLoading: false, songShowAll: false, songHydrating: null, practiceTool: "section", practiceFocusId: null, practiceTempo: null, practiceMetronome: false, practiceCountIn: false, loopPass: 0, practiceHistory: [], coach: null, coachFeedback: null, coachSaved: false, coachMidiStatus: "", micStatus: "", micListening: false, micPending: [], coachTiming: [], coachHistoryEntry: null, midiAccess: null, chordRound: null, chordSelected: [], externalPiano: { supported: null, status: "idle", devices: [], selectedId: "", connectedId: "", connectedName: "", message: "", playing: false, paused: false, playingProjectId: null, progress: { percent: 0, measure: 1, beat: 0, playheadSeconds: 0 }, tempo: null, velocity: 100, transpose: 0, hand: "both", partId: "all", staff: "all", canPlay: false, summary: null }, cloud: { config: null, session: null, user: null, ready: false, syncTimer: null, syncing: false, syncAgain: false } };
       const PLAYBACK_SOUNDS = ["Piano", "Guitar", "Violin", "Flute", "Synth"];
       const CHORD_PITCH_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
       const CHORD_SHAPES = [
@@ -38,11 +39,6 @@
       const SONG_MODES = { easy: { label: "Easy", hint: "Melody + bass roots" }, medium: { label: "Medium", hint: "Melody + broken chords" }, hard: { label: "Hard", hint: "Full transcribed notes" } };
       const AUDIO_DB_NAME = "sonora.song-audio.v1";
       const AUDIO_STORE = "audio";
-      // Each scheduled note spawns several Web Audio nodes (oscillator + gain
-      // per partial). Scheduling thousands of notes at once exceeds the
-      // browser's AudioContext node limit (~6000) and playback produces no
-      // sound at all, so cap the number of notes played back in one go.
-      const MAX_PLAYBACK_NOTES = 512;
       const $ = selector => document.querySelector(selector);
       const $$ = selector => Array.from(document.querySelectorAll(selector));
       const uid = () => globalThis.crypto && typeof globalThis.crypto.randomUUID === "function" ? globalThis.crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -60,6 +56,28 @@
       const beatsInBar = project => {
         const [numerator, denominator] = String(project.meter || "4/4").split("/").map(Number);
         return numerator * 4 / denominator;
+      };
+      const maxOf = (values, initial = 0) => {
+        let max = initial;
+        for (const value of values) {
+          const number = Number(value);
+          if (Number.isFinite(number) && number > max) max = number;
+        }
+        return max;
+      };
+      // Do not spread a large note list into Math.max(...): that overflows the
+      // JavaScript call stack on scores with thousands of notes.
+      const measureCeiling = (project, minimum = 1) => {
+        let max = Math.max(minimum, Number(project?.measureCount) || minimum);
+        for (const note of project?.notes || []) {
+          const value = Number(note?.measure);
+          if (Number.isFinite(value) && value > max) max = Math.floor(value);
+        }
+        for (const rest of project?.rests || []) {
+          const value = Number(rest?.measure);
+          if (Number.isFinite(value) && value > max) max = Math.floor(value);
+        }
+        return max;
       };
       const sortedNotes = project => [...project.notes].sort((a, b) => a.measure - b.measure || a.beat - b.beat || (noteMidi(a.pitch) || 0) - (noteMidi(b.pitch) || 0));
       const beatLabel = value => {
@@ -169,13 +187,34 @@
           // the project that actually changed rather than only the current one.
           if (options.projectId) stampProject(state.projects.find(item => item.id === options.projectId));
           else stampProject(current());
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({ projects: state.projects, currentId: state.currentId, noteNamesVisible: state.noteNamesVisible, showFingering: state.showFingering, showDynamics: state.showDynamics, showArticulations: state.showArticulations, deletedIds: state.deletedIds, deletedAt: state.deletedAt, guitarTuning: state.guitarTuning, guitarCapo: state.guitarCapo }));
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({ projects: state.projects, currentId: state.currentId, noteNamesVisible: state.noteNamesVisible, showFingering: state.showFingering, showDynamics: state.showDynamics, showArticulations: state.showArticulations, showChordKeys: state.showChordKeys, animatePiano: state.animatePiano, playbackPart: state.playbackPart, deletedIds: state.deletedIds, deletedAt: state.deletedAt, guitarTuning: state.guitarTuning, guitarCapo: state.guitarCapo }));
           $("#save-state").textContent = state.cloud.ready ? "Saved locally · syncing…" : "Saved on this device";
           if (options.sync !== false && state.cloud.user) scheduleCloudSync();
         } catch (error) {
           $("#save-state").textContent = "Could not save";
           showToast(`Could not save to this browser: ${error.message}`);
         }
+      }
+      function loadCheckpoints() {
+        try {
+          const data = JSON.parse(localStorage.getItem(CHECKPOINT_KEY) || "{}");
+          state.checkpoints = data && typeof data === "object" && !Array.isArray(data) ? data : {};
+        } catch (_) { state.checkpoints = {}; }
+      }
+      function savePlaybackCheckpoint(projectId, measure, beat = 0) {
+        if (!projectId) return;
+        state.checkpoints[projectId] = { measure: Math.max(1, Math.round(Number(measure) || 1)), beat: Math.max(0, Number(beat) || 0), at: new Date().toISOString() };
+        try { localStorage.setItem(CHECKPOINT_KEY, JSON.stringify(state.checkpoints)); } catch (_) { /* Storage can be blocked. */ }
+      }
+      function updateCheckpointStrip(projectId) {
+        const strip = document.querySelector(".loop-strip");
+        if (!strip) return;
+        const existing = strip.querySelector(".checkpoint-row");
+        const checkpoint = state.checkpoints?.[projectId];
+        if (!checkpoint) { if (existing) existing.remove(); return; }
+        const inner = `<span class="checkpoint-label">Checkpoint: measure ${checkpoint.measure} · beat ${Math.floor(Number(checkpoint.beat) || 0) + 1}</span><button class="button" type="button" data-action="resume-checkpoint">Resume from checkpoint</button>`;
+        if (existing) existing.innerHTML = inner;
+        else strip.insertAdjacentHTML("beforeend", `<div class="checkpoint-row">${inner}</div>`);
       }
       function loadPracticeHistory() {
         try {
@@ -206,7 +245,7 @@
         const source = project ? SonoraPlan.progressRecords(project, state.practiceHistory) : state.practiceHistory;
         const records = source.filter(item => item.projectId === projectId && Number.isFinite(Number(item.accuracy)));
         if (!records.length) return null;
-        return Math.round(Math.max(...records.map(item => Number(item.accuracy))));
+        return Math.round(maxOf(records.map(item => Number(item.accuracy)), 0));
       }
       function practiceBestBadge(projectId) {
         const best = projectBestAccuracy(projectId);
@@ -239,6 +278,9 @@
               state.showFingering = typeof data.showFingering === "boolean" ? data.showFingering : true;
               state.showDynamics = typeof data.showDynamics === "boolean" ? data.showDynamics : true;
               state.showArticulations = typeof data.showArticulations === "boolean" ? data.showArticulations : true;
+              state.showChordKeys = data.showChordKeys === true;
+              state.animatePiano = data.animatePiano !== false;
+              state.playbackPart = typeof data.playbackPart === "string" && data.playbackPart ? data.playbackPart : "all";
               state.deletedIds = Array.isArray(data.deletedIds) ? data.deletedIds.filter(id => typeof id === "string") : [];
               state.deletedAt = data.deletedAt && typeof data.deletedAt === "object" && !Array.isArray(data.deletedAt)
                 ? Object.fromEntries(Object.entries(data.deletedAt).filter(([id, at]) => typeof id === "string" && typeof at === "string"))
@@ -376,16 +418,21 @@
         const notes = project.notes || [];
         if (!notes.length) return [];
         const barBeats = beatsInBar(project);
-        const maxMeasure = Math.max(1, Number(project.measureCount) || 1, ...notes.map(note => note.measure || 1));
+        const maxMeasure = measureCeiling(project, 1);
         const step = barBeats <= 4 ? 0.5 : 1;
         const parsed = notes.map(note => {
           const midi = noteMidi(note.pitch);
           return midi == null ? null : { measure: note.measure, beat: Number(note.beat) || 0, duration: Math.max(0.05, Number(note.duration) || 0.25), pc: midi % 12 };
         }).filter(Boolean);
+        const notesByMeasure = new Map();
+        for (const note of parsed) {
+          if (!notesByMeasure.has(note.measure)) notesByMeasure.set(note.measure, []);
+          notesByMeasure.get(note.measure).push(note);
+        }
         const timeline = [];
         for (let measure = 1; measure <= maxMeasure; measure++) {
-          const measureNotes = parsed.filter(note => note.measure === measure);
-          if (!measureNotes.length) continue;
+          const measureNotes = notesByMeasure.get(measure);
+          if (!measureNotes || !measureNotes.length) continue;
           for (let beat = 0; beat < barBeats - 1e-6; beat += step) {
             const endBeat = Math.min(barBeats, beat + step);
             const weights = {};
@@ -405,8 +452,20 @@
         }
         return timeline;
       }
+      const chordTimelineIndex = new WeakMap();
       function chordAt(timeline, measure, beat) {
-        return timeline.find(chord => chord.measure === measure && beat >= chord.beat - 1e-4 && beat < chord.endBeat - 1e-4) || null;
+        if (!Array.isArray(timeline)) return null;
+        let byMeasure = chordTimelineIndex.get(timeline);
+        if (!byMeasure) {
+          byMeasure = new Map();
+          for (const chord of timeline) {
+            if (!byMeasure.has(chord.measure)) byMeasure.set(chord.measure, []);
+            byMeasure.get(chord.measure).push(chord);
+          }
+          chordTimelineIndex.set(timeline, byMeasure);
+        }
+        const list = byMeasure.get(measure) || [];
+        return list.find(chord => beat >= chord.beat - 1e-4 && beat < chord.endBeat - 1e-4) || null;
       }
       function makeArrangementNote(pitch, measure, beat, duration, hand, dynamic, maxDuration) {
         const midi = noteMidi(pitch);
@@ -421,8 +480,13 @@
         if (mode === "hard") return project.notes.map(note => ({ ...note, articulations: [...(note.articulations || [])], ties: [...(note.ties || [])] }));
         const timeline = buildChordTimeline(project);
         const barBeats = beatsInBar(project);
-        const maxMeasure = Math.max(1, Number(project.measureCount) || 1, ...project.notes.map(note => note.measure || 1));
+        const maxMeasure = measureCeiling(project, 1);
         const parsed = project.notes.map(note => ({ ...note, midi: noteMidi(note.pitch) })).filter(note => note.midi != null);
+        const parsedByMeasure = new Map();
+        for (const note of parsed) {
+          if (!parsedByMeasure.has(note.measure)) parsedByMeasure.set(note.measure, []);
+          parsedByMeasure.get(note.measure).push(note);
+        }
         const out = [];
         const seen = new Map();
         const add = note => {
@@ -432,7 +496,7 @@
           else { seen.set(key, note); out.push(note); }
         };
         for (let measure = 1; measure <= maxMeasure; measure++) {
-          const measureNotes = parsed.filter(note => note.measure === measure);
+          const measureNotes = parsedByMeasure.get(measure) || [];
           for (let beat = 0; beat < barBeats - 1e-6; beat += 1) {
             const slotEnd = Math.min(barBeats, beat + 1);
             const sounding = measureNotes.filter(note => note.beat <= beat + 1e-4 && note.beat + note.duration > beat + 1e-4);
@@ -1363,7 +1427,7 @@
       function musicXml(project) {
         const divisions = 480;
         const barBeats = beatsInBar(project);
-        const maxMeasure = Math.max(project.measureCount, ...project.notes.map(note => note.measure), ...(project.rests || []).map(rest => rest.measure), 1);
+        const maxMeasure = measureCeiling(project, 1);
         const partIds = [...new Set([
           ...(project.parts || []).map(part => part.id),
           ...project.notes.map(note => note.part || "P1")
@@ -1451,7 +1515,7 @@
                 const isGraceNote = note => note.grace || note.ornament === "acciaccatura" || note.ornament === "appoggiatura";
                 const soundingGroup = noteGroup.filter(note => !isGraceNote(note));
                 const firstSounding = soundingGroup[0] || null;
-                const groupDuration = Math.max(0, ...soundingGroup.map(note => Math.max(1, Math.round(note.duration * divisions))));
+                const groupDuration = maxOf(soundingGroup.map(note => Math.max(1, Math.round(note.duration * divisions))), 0);
                 for (const [noteIndex, note] of noteGroup.entries()) {
                   const duration = Math.max(1, Math.round(note.duration * divisions));
                   const chordXml = !isGraceNote(note) && note !== firstSounding ? "<chord/>" : "";
@@ -1498,7 +1562,7 @@
         }
       }
       function scoreSheetSvg(project) {
-        const maxMeasure = Math.max(project.measureCount, ...project.notes.map(note => note.measure), 1);
+        const maxMeasure = measureCeiling(project, 1);
         const barBeats = beatsInBar(project);
         const grandStaff = project.instrument === "Piano" || project.notes.some(note => note.hand === "L");
         const measuresPerSystem = 4;
@@ -1852,16 +1916,23 @@
       function durationOptions(selected) {
         return DURATIONS.map(([value, label]) => `<option value="${value}" ${Math.abs(Number(selected) - Number(value)) < .001 ? "selected" : ""}>${label}</option>`).join("");
       }
-      function renderMeasure(project, measureNumber, notesByMeasure, restsByMeasure = new Map()) {
+      // Order numbers and part mute state are the same for every measure, so
+      // compute them once per render instead of once per measure.
+      function measureRenderShared(project) {
+        const parts = SonoraParts.ensureProjectParts(project);
         const activeParts = new Set(SonoraParts.activePartIds(project));
-        const mutedParts = new Set(SonoraParts.ensureProjectParts(project).filter(part => !activeParts.has(part.id)).map(part => part.id));
+        const mutedParts = new Set(parts.filter(part => !activeParts.has(part.id)).map(part => part.id));
+        return { orderNumbers: SonoraGuidance.orderNumbers(project.notes), mutedParts };
+      }
+      function renderMeasure(project, measureNumber, notesByMeasure, restsByMeasure = new Map(), shared = null) {
+        const context = shared || measureRenderShared(project);
         return SonoraNotation.renderMeasure(
           project,
           measureNumber,
           notesByMeasure.get(measureNumber) || [],
           restsByMeasure.get(measureNumber) || [],
           state.noteNamesVisible,
-          { showFingering: state.showFingering !== false, showDynamics: state.showDynamics !== false, showArticulations: state.showArticulations !== false, selectedIds: state.selectedNoteIds, orderNumbers: SonoraGuidance.orderNumbers(project.notes), mutedParts }
+          { showFingering: state.showFingering !== false, showDynamics: state.showDynamics !== false, showArticulations: state.showArticulations !== false, selectedIds: state.selectedNoteIds, orderNumbers: context.orderNumbers, mutedParts: context.mutedParts }
         );
       }
       function analyses(project) {
@@ -1890,7 +1961,7 @@
           ["major", [0, 4, 7]], ["minor", [0, 3, 7]], ["diminished", [0, 3, 6]], ["augmented", [0, 4, 8]]
         ];
         const result = [];
-        const maxMeasure = Math.max(1, project.measureCount, ...project.notes.map(note => note.measure));
+        const maxMeasure = measureCeiling(project, 1);
         for (let measure = 1; measure <= maxMeasure; measure++) {
           const pitches = new Set(project.notes.filter(note => note.measure === measure).map(note => {
             const midi = noteMidi(note.pitch);
@@ -2009,7 +2080,7 @@
       }
       function renderStudioLegacy(project) {
         if (!project) return `${commonHead("Your score studio", "Create or import a score to begin.")}<button class="button primary" data-action="new-project">Create a score</button>`;
-        const maxMeasure = Math.max(project.measureCount, ...project.notes.map(note => note.measure), ...(project.rests || []).map(rest => rest.measure), 1);
+        const maxMeasure = measureCeiling(project, 1);
         const notesByMeasure = new Map();
         for (const note of project.notes) {
           if (!notesByMeasure.has(note.measure)) notesByMeasure.set(note.measure, []);
@@ -2024,7 +2095,8 @@
         const chords = chordNames(project);
         const lastDate = project.updatedAt ? new Date(project.updatedAt).toLocaleDateString() : "This device";
         const settingBar = `<section class="card toolbar-card" aria-label="Score settings"><div class="project-title-wrap"><label class="field-label" for="project-title">Score title</label><input id="project-title" class="title-input" type="text" maxlength="100" data-project-field="title" value="${esc(project.title)}"></div><div class="settings"><label class="setting wide"><span class="field-label">Composer</span><input type="text" maxlength="100" placeholder="Optional" data-project-field="composer" value="${esc(project.composer)}"></label><label class="setting wide"><span class="field-label">Instrument</span><select data-project-field="instrument">${["Piano", "Guitar", "Violin", "Flute", "Other"].map(instrument => `<option ${project.instrument === instrument ? "selected" : ""}>${instrument}</option>`).join("")}</select></label><label class="setting"><span class="field-label">Tempo · BPM</span><input type="number" min="1" data-project-field="tempo" value="${project.tempo}"></label><label class="setting"><span class="field-label">Measures</span><input type="number" min="1" step="1" data-project-field="measureCount" value="${maxMeasure}"></label><label class="setting"><span class="field-label">Time</span><input type="text" maxlength="16" placeholder="4/4" data-project-field="meter" value="${esc(project.meter)}"></label><label class="setting wide"><span class="field-label">Key</span><select data-project-field="key">${keyOptions(project.key)}</select></label></div></section>`;
-        const measures = Array.from({ length: maxMeasure }, (_, index) => renderMeasure(project, index + 1, notesByMeasure, restsByMeasure)).join("");
+        const measureShared = measureRenderShared(project);
+        const measures = Array.from({ length: maxMeasure }, (_, index) => renderMeasure(project, index + 1, notesByMeasure, restsByMeasure, measureShared)).join("");
         const issueHtml = issues.length ? issues.map(issue => `<div class="notice-item ${issue.kind === "error" ? "error" : ""}"><span class="notice-mark">${issue.kind === "error" ? "!" : "•"}</span><span>${esc(issue.text)}</span></div>`).join("") : `<div class="notice-empty">No meter or instrument-range flags. This rule check is advisory, not a substitute for music-theory review.</div>`;
         const chordHtml = chords.map(item => `<span class="chord-chip"><b>m.${item.measure}</b>&nbsp; ${esc(item.chord)}</span>`).join("");
         const noteCount = project.notes.length;
@@ -2053,7 +2125,7 @@
       function renderLibrary() {
         const query = state.filter.trim().toLowerCase();
         const projects = state.projects.filter(project => !query || `${project.title} ${project.instrument} ${project.composer}`.toLowerCase().includes(query));
-        const cards = projects.length ? projects.map(project => `<article class="card project-card"><div class="project-card-top"><h3><button class="project-card-open" type="button" data-open-project="${esc(project.id)}"> ${esc(project.title)}</button></h3><button class="delete-row" type="button" data-action="delete-project" data-project-id="${esc(project.id)}" aria-label="Delete ${esc(project.title)}">×</button></div><p>${esc(project.instrument)}${project.composer ? ` · ${esc(project.composer)}` : ""}</p><div class="project-card-meta"><span>${project.notes.length} notes</span><span>${Math.max(project.measureCount, ...project.notes.map(note => note.measure), 1)} measures</span><span>${project.tempo} BPM</span>${practiceBestBadge(project.id)}</div></article>`).join("") : state.projects.length ? `<div class="card library-empty">No scores match this search. Try another title or clear your search.</div>` : `<div class="card library-empty"><b>Your score library is empty.</b><p>Create a score or import one to get started. Your work will be saved in this browser.</p><div class="practice-empty-actions"><button class="button primary" type="button" data-action="new-project">＋ Create a score</button><button class="button" type="button" data-action="import">Import score</button></div></div>`;
+        const cards = projects.length ? projects.map(project => `<article class="card project-card"><div class="project-card-top"><h3><button class="project-card-open" type="button" data-open-project="${esc(project.id)}"> ${esc(project.title)}</button></h3><button class="delete-row" type="button" data-action="delete-project" data-project-id="${esc(project.id)}" aria-label="Delete ${esc(project.title)}">×</button></div><p>${esc(project.instrument)}${project.composer ? ` · ${esc(project.composer)}` : ""}</p><div class="project-card-meta"><span>${project.notes.length} notes</span><span>${measureCeiling(project, 1)} measures</span><span>${project.tempo} BPM</span>${practiceBestBadge(project.id)}</div></article>`).join("") : state.projects.length ? `<div class="card library-empty">No scores match this search. Try another title or clear your search.</div>` : `<div class="card library-empty"><b>Your score library is empty.</b><p>Create a score or import one to get started. Your work will be saved in this browser.</p><div class="practice-empty-actions"><button class="button primary" type="button" data-action="new-project">＋ Create a score</button><button class="button" type="button" data-action="import">Import score</button></div></div>`;
         return `${commonHead("My scores", "Your saved work, right here on this device.", `<button class="button primary" type="button" data-action="new-project">＋ New score</button>`)}<div class="library-tools"><input class="search-input" type="search" id="library-search" placeholder="Search your scores…" value="${esc(state.filter)}" aria-label="Search your scores"><button class="button" type="button" data-action="import">Import score</button></div><div class="library-grid">${cards}</div>`;
       }
       function guitarOptions() {
@@ -2265,12 +2337,12 @@
         const holdSet = options.holdMidis instanceof Set ? options.holdMidis : new Set(Array.isArray(options.holdMidis) ? options.holdMidis : []);
         const pressSet = options.pressMidis instanceof Set ? options.pressMidis : new Set(Array.isArray(options.pressMidis) ? options.pressMidis : []);
         const firstFingers = [0, 1, 1, 2, 2, 3, 3, 4, 4, 4];
-        const maxPosition = Math.max(12, ...(project?.notes || []).map(note => {
+        const maxPosition = maxOf((project?.notes || []).map(note => {
           const midi = noteMidi(note.pitch);
           if (midi == null) return 0;
           const offsets = SonoraInstruments.VIOLIN_STRINGS.filter(item => item.open <= midi).map(item => midi - item.open);
-          return offsets.length ? Math.min(27, Math.min(...offsets)) : 0;
-        }));
+          return offsets.length ? Math.min(27, maxOf(offsets, 0)) : 0;
+        }), 12);
         const gridStyle = `grid-template-columns:repeat(${maxPosition + 1},minmax(38px,1fr))`;
         const rowStyle = `grid-template-columns:58px minmax(${58 + (maxPosition + 1) * 42}px,1fr)`;
         const rows = SonoraInstruments.VIOLIN_STRINGS.slice().reverse().map(string => {
@@ -2426,7 +2498,7 @@
           });
           const midis = [...targets.keys()];
           const minMidi = Math.min(...midis);
-          const maxMidi = Math.max(...midis);
+          const maxMidi = maxOf(midis, 0);
           let firstMidi = Math.max(21, Math.floor(minMidi / 12) * 12);
           let lastMidi = Math.min(108, Math.floor(maxMidi / 12) * 12 + 11);
           while (lastMidi - firstMidi < 23) {
@@ -2464,7 +2536,7 @@
         if (kind === "Guitar") {
           const placements = items.map(item => ({ item, placement: item.placement || {} }));
           const frets = placements.map(entry => Number(entry.placement.fret) || 0);
-          const maxFret = Math.max(3, ...frets) + 1;
+          const maxFret = maxOf(frets, 3) + 1;
           const colCount = maxFret + 1;
           const cell = 20;
           const left = 34;
@@ -2496,10 +2568,10 @@
         if (kind === "Violin") {
           const strings = SonoraInstruments.VIOLIN_STRINGS.slice().reverse();
           const placements = items.map(item => ({ item, placement: item.placement || {} }));
-          const maxPos = Math.max(3, ...placements.map(entry => {
+          const maxPos = maxOf(placements.map(entry => {
             const string = SonoraInstruments.VIOLIN_STRINGS.find(item => item.name === entry.placement.string);
             return string ? Math.max(0, Number(entry.item.midi) - string.open) : 0;
-          })) + 1;
+          }), 3) + 1;
           const cell = 22;
           const left = 26;
           const top = 16;
@@ -2701,9 +2773,28 @@
         if (kind === "Flute") return `<p class="chord-question-hint">The flute plays one note at a time. Tap all chord tones on the flute fingering chart, lowest to highest; any octave is correct.</p>`;
         return `<p class="chord-question-hint">Tap all notes of this chord on the keyboard. Any octave is correct.</p>`;
       }
+      function chordVoicingMidis(chord) {
+        if (!chord) return new Set();
+        const intervals = Array.isArray(chord.intervals) && chord.intervals.length ? chord.intervals : [0, 4, 7];
+        const root = Number(chord.root) || 0;
+        const midis = new Set();
+        for (const base of [48, 60]) {
+          for (const interval of intervals) {
+            const midi = base + root + Number(interval);
+            if (midi >= 21 && midi <= 108) midis.add(midi);
+          }
+        }
+        return midis;
+      }
+      function playbackPartOptions(project, selected) {
+        const parts = Array.isArray(project?.parts) && project.parts.length ? project.parts : SonoraParts.ensureProjectParts(project);
+        const options = [`<option value="all" ${selected === "all" ? "selected" : ""}>All parts</option>`];
+        for (const part of parts) options.push(`<option value="${esc(part.id)}" ${selected === part.id ? "selected" : ""}>${esc(part.name || part.id)}</option>`);
+        return options.join("");
+      }
       function pianoKeyboard(project, options = {}) {
-        const firstMidi = Number.isInteger(options.firstMidi) ? options.firstMidi : 36;
-        const lastMidi = Number.isInteger(options.lastMidi) ? options.lastMidi : 96;
+        const firstMidi = Number.isInteger(options.firstMidi) ? options.firstMidi : 21;
+        const lastMidi = Number.isInteger(options.lastMidi) ? options.lastMidi : 108;
         const whitePitchClasses = new Set([0, 2, 4, 5, 7, 9, 11]);
         const keyboard = [];
         let whiteIndex = 0;
@@ -2749,12 +2840,14 @@
         const selectedMidis = toSet(options.selectedMidis);
         const holdMidis = toSet(options.holdMidis);
         const pressMidis = toSet(options.pressMidis);
+        const chordMidis = toSet(options.chordMidis);
         const extraClass = key => [
           targetMidis.has(key.midi) ? "coach-target" : "",
           hitMidis.has(key.midi) ? "coach-hit" : "",
           selectedMidis.has(key.midi) ? "chord-selected" : "",
           holdMidis.has(key.midi) ? "key-hold" : "",
-          pressMidis.has(key.midi) ? "key-press" : ""
+          pressMidis.has(key.midi) ? "key-press" : "",
+          chordMidis.has(key.midi) ? "chord-tone" : ""
         ].filter(Boolean).join(" ");
         const stepFingers = options.fingerByMidi instanceof Map ? options.fingerByMidi : null;
         const fingerFor = (key, note) => stepFingers && stepFingers.has(key.midi) ? stepFingers.get(key.midi) : note?.finger;
@@ -2770,12 +2863,15 @@
           const handClass = note?.hand === "L" ? "left-hand" : note?.hand === "R" ? "right-hand" : "";
           return `<button type="button" class="piano-key piano-black ${handClass} ${extraClass(key)}" data-piano-midi="${key.midi}" data-piano-pitch="${esc(key.pitch)}" style="left:${key.left}px" aria-label="${esc(key.pitch)}">${esc(key.pitch)}${finger ? `<span class="key-finger">${esc(finger)}</span>` : ""}</button>`;
         }).join("");
-        return `<section class="card piano-card" aria-label="Interactive piano keyboard"><div class="card-head"><div><h2>Piano keyboard</h2><p>Active notes, hand colours and suggested fingers.</p></div></div><div class="piano-keyboard-scroll"><div class="piano-keyboard" style="width:${whiteIndex * 42}px">${whiteHtml}${blackHtml}</div></div><div class="piano-legend"><span><i class="legend-right"></i>Right hand</span><span><i class="legend-left"></i>Left hand</span><span><i class="legend-hold"></i>Hold — stays lit</span><span><i class="legend-press"></i>Press — flashes</span></div></section>`;
+        const grand = firstMidi <= 21 && lastMidi >= 108;
+        const nowText = options.nowText || "Press Play to see the keys to press.";
+        const nowId = options.nowId || "piano-now";
+        return `<section class="card piano-card" aria-label="Interactive piano keyboard"><div class="card-head"><div><h2>${grand ? "Grand piano · 7 octaves" : "Piano keyboard"}</h2><p>${grand ? "88 keys, A0 to C8. Scroll sideways. Keys light up with playback." : "Active notes, hand colours and suggested fingers."}</p></div><div class="card-head-actions"><button class="button" type="button" data-action="toggle-chord-keys" aria-pressed="${state.showChordKeys}">Chord keys</button><button class="button" type="button" data-action="toggle-piano-animation" aria-pressed="${state.animatePiano}">Animate keys</button></div></div><p class="piano-now" id="${esc(nowId)}" data-idle="${esc(nowText)}">${esc(nowText)}</p><div class="piano-keyboard-scroll"><div class="piano-keyboard" style="width:${whiteIndex * 42}px">${whiteHtml}${blackHtml}</div></div><div class="piano-legend"><span><i class="legend-right"></i>Right hand</span><span><i class="legend-left"></i>Left hand</span><span><i class="legend-hold"></i>Hold — stays lit</span><span><i class="legend-press"></i>Press — flashes</span><span><i class="legend-chord"></i>Chord keys</span></div></section>`;
       }
 
       function renderPracticeLegacy(project) {
         if (!project) return `${commonHead("Practice", "Choose a score to begin practicing.")}<div class="card library-empty">There isn’t a score selected yet.<div class="practice-empty-actions"><button class="button primary" type="button" data-action="new-project">＋ Create a score</button><button class="button" type="button" data-view="library">Choose from My scores</button></div></div>`;
-        const maxMeasure = Math.max(project.measureCount, ...project.notes.map(note => note.measure), 1);
+        const maxMeasure = measureCeiling(project, 1);
         const startMeasure = Math.min(maxMeasure, Math.max(1, Number(state.practiceStart) || 1));
         const endMeasure = Math.min(maxMeasure, Math.max(startMeasure, Number(state.practiceEnd) || maxMeasure));
         const hand = ["both", "R", "L"].includes(state.practiceHand) ? state.practiceHand : "both";
@@ -2805,7 +2901,33 @@
         const { maxMeasure, startMeasure, endMeasure } = practiceRange(project);
         const tempoValue = state.practiceTempo == null ? "" : state.practiceTempo;
         const effective = SonoraPractice.effectiveTempo(project.tempo, state.practiceTempo, 1);
-        return `<div class="loop-strip" aria-label="Loop and metronome controls"><span class="loop-label">Practice loop</span><label>From<input id="practice-start" type="number" min="1" max="${maxMeasure}" value="${startMeasure}"></label><label>To<input id="practice-end" type="number" min="1" max="${maxMeasure}" value="${endMeasure}"></label><label class="practice-loop"><input id="practice-loop" type="checkbox" ${state.practiceLoop ? "checked" : ""}> Loop</label><label class="practice-loop"><input id="practice-metronome" type="checkbox" ${state.practiceMetronome ? "checked" : ""}> Metronome</label><label class="practice-loop"><input id="practice-count-in" type="checkbox" ${state.practiceCountIn ? "checked" : ""}> Count-in</label><label>Tempo<input id="practice-tempo" type="number" min="20" max="300" placeholder="${project.tempo}" value="${tempoValue}"></label><span class="loop-summary">${state.practiceLoop ? `Looping measures ${startMeasure}–${endMeasure} · ${effective} BPM` : `Plays full score · ${effective} BPM`}</span></div>`;
+        const part = state.playbackPart || "all";
+        const checkpoint = state.checkpoints?.[project.id];
+        const checkpointHtml = checkpoint ? `<div class="checkpoint-row"><span class="checkpoint-label">Checkpoint: measure ${checkpoint.measure} · beat ${Math.floor(Number(checkpoint.beat) || 0) + 1}</span><button class="button" type="button" data-action="resume-checkpoint">Resume from checkpoint</button></div>` : "";
+        const summary = state.practiceLoop ? `Looping measures ${startMeasure}–${endMeasure} · ${effective} BPM` : `Plays from measure ${startMeasure} to the end · ${effective} BPM`;
+        return `<div class="loop-strip" aria-label="Loop and metronome controls"><span class="loop-label">Play range</span><label>From<input id="practice-start" type="number" min="1" max="${maxMeasure}" value="${startMeasure}"></label><label>To<input id="practice-end" type="number" min="1" max="${maxMeasure}" value="${endMeasure}"></label><label>Part<select id="playback-part">${playbackPartOptions(project, part)}</select></label><label class="practice-loop"><input id="practice-loop" type="checkbox" ${state.practiceLoop ? "checked" : ""}> Loop</label><label class="practice-loop"><input id="practice-metronome" type="checkbox" ${state.practiceMetronome ? "checked" : ""}> Metronome</label><label class="practice-loop"><input id="practice-count-in" type="checkbox" ${state.practiceCountIn ? "checked" : ""}> Count-in</label><label>Tempo<input id="practice-tempo" type="number" min="20" max="300" placeholder="${project.tempo}" value="${tempoValue}"></label><span class="loop-summary">${summary}</span>${checkpointHtml}</div>`;
+      }
+      function renderStudioPiano(project, timeline, maxMeasure) {
+        const selectedNote = (project.notes || []).find(note => state.selectedNoteIds?.has(note.id));
+        const checkpoint = state.checkpoints?.[project.id];
+        const focusMeasure = Math.min(maxMeasure || 1, Math.max(1, selectedNote?.measure || checkpoint?.measure || state.practiceStart || 1));
+        const focusBeat = selectedNote ? (Number(selectedNote.beat) || 0) : 0;
+        const chord = state.showChordKeys ? chordAt(timeline, focusMeasure, focusBeat) : null;
+        const selectedMidis = new Set();
+        for (const note of project.notes || []) {
+          if (state.selectedNoteIds?.has(note.id) || (selectedNote && note.measure === selectedNote.measure && Math.abs((Number(note.beat) || 0) - (Number(selectedNote.beat) || 0)) < 1e-4)) {
+            const midi = noteMidi(note.pitch);
+            if (midi != null) selectedMidis.add(midi);
+          }
+        }
+        const nowText = chord ? `Chord: ${chord.name} · keys in blue` : "Press Play to see the keys to press.";
+        return pianoKeyboard(project, {
+          selectedMidis,
+          chordMidis: chordVoicingMidis(chord),
+          chordName: chord?.name || "",
+          nowText,
+          nowId: "piano-now"
+        });
       }
       function renderPracticePlan(project) {
         const plan = SonoraPlan.buildPracticePlan(project, state.practiceHistory);
@@ -2860,7 +2982,7 @@
         const chartOptions = { targets: chartSets.midis, holdMidis: chartHoldMidis, pressMidis: chartSets.pressMidis, fingerByMidi: guidanceFingerMap(currentInfo) };
         const chartKind = currentStep ? stepInstrumentKind(project, currentStep) : instrumentChartKind(project);
         const guide = currentStep ? `<div class="practice-focus">${renderGuidanceCard(project, currentStep, { heading: `Step ${focusIndex + 1} of ${steps.length}`, ...guideOptions })}${renderNextUp(project, steps, focusIndex, { tempo: effective, handPositions })}${renderPracticeScore(project, notes, currentStep)}</div>` : "";
-        return `<div class="practice-layout"><section class="card"><div class="card-head"><div><h2>Practice section</h2><p>Loop a passage with count-in and a metronome. Tap any note to hear it.</p></div><span class="note-count">${notes.length} note${notes.length === 1 ? "" : "s"}</span></div><div class="practice-progress" role="progressbar" aria-label="Practice playback progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="practice-progress"></span></div><div class="practice-controls"><label>From measure<input id="practice-start" type="number" min="1" value="${startMeasure}"></label><label>To measure<input id="practice-end" type="number" min="1" value="${endMeasure}"></label>${practiceHandControl(project, hand)}<label>Practice speed<select id="practice-speed"><option value="0.5" ${speed === 0.5 ? "selected" : ""}>Slow · 0.5×</option><option value="0.75" ${speed === 0.75 ? "selected" : ""}>Steady · 0.75×</option><option value="1" ${speed === 1 ? "selected" : ""}>Score tempo · 1×</option><option value="1.25" ${speed === 1.25 ? "selected" : ""}>Quick · 1.25×</option></select></label><label>Tempo override<input id="practice-tempo" type="number" min="20" max="300" placeholder="${project.tempo}" value="${tempoValue}"></label><label class="practice-loop"><input id="practice-metronome" type="checkbox" ${state.practiceMetronome ? "checked" : ""}> Metronome</label><label class="practice-loop"><input id="practice-count-in" type="checkbox" ${state.practiceCountIn ? "checked" : ""}> 1-bar count-in</label><label class="practice-loop"><input id="practice-loop" type="checkbox" ${state.practiceLoop ? "checked" : ""}> Repeat this section</label></div><p class="practice-tempo-note" id="practice-tempo-note">Measures ${startMeasure}–${endMeasure} at ${effective} BPM · ${state.practiceLoop ? "looping" : "single pass"} · <span id="practice-live-status">${state.playbackPaused ? "Paused" : state.playing && state.playback?.context !== "song" ? "Playing" : "Ready"}</span></p>${guide}${chartKind === "Guitar" && guitarMode(project) ? guitarPracticePanel(project, notes, startMeasure, endMeasure, chartOptions) : `<div class="practice-keyboard-slot">${instrumentPracticeChart(project, { ...chartOptions, firstMidi: 48, lastMidi: 84, kind: chartKind })}</div>`}<div class="practice-notes">${rows || `<div class="empty-notes">${project.notes.length ? "No notes in this section for the selected hand. Try Both hands or another measure range." : "Add notes in Studio to start practicing."}</div>`}</div>${pageControls}</section><aside class="practice-side"><section class="card practice-tip"><h2>Make it your practice</h2><p>Start slowly with one hand, then widen the measure range and try both hands. Turn on repeat to loop the selected passage. Use count-in before the loop starts and a metronome click on every beat.</p><p style="margin-top:10px">Playback uses bundled ${esc(project.playbackSound)} instrument samples, with synthesized tones as a fallback.</p><div class="practice-empty-actions"><button class="button" type="button" data-action="open-studio">Edit this score</button></div></section>${renderPracticeProgress(project)}</aside></div>`;
+        return `<div class="practice-layout"><section class="card"><div class="card-head"><div><h2>Practice section</h2><p>Loop a passage with count-in and a metronome. Tap any note to hear it.</p></div><span class="note-count">${notes.length} note${notes.length === 1 ? "" : "s"}</span></div><div class="practice-progress" role="progressbar" aria-label="Practice playback progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="practice-progress"></span></div><div class="practice-controls"><label>From measure<input id="practice-start" type="number" min="1" value="${startMeasure}"></label><label>To measure<input id="practice-end" type="number" min="1" value="${endMeasure}"></label>${practiceHandControl(project, hand)}<label>Practice speed<select id="practice-speed"><option value="0.5" ${speed === 0.5 ? "selected" : ""}>Slow · 0.5×</option><option value="0.75" ${speed === 0.75 ? "selected" : ""}>Steady · 0.75×</option><option value="1" ${speed === 1 ? "selected" : ""}>Score tempo · 1×</option><option value="1.25" ${speed === 1.25 ? "selected" : ""}>Quick · 1.25×</option></select></label><label>Tempo override<input id="practice-tempo" type="number" min="20" max="300" placeholder="${project.tempo}" value="${tempoValue}"></label><label class="practice-loop"><input id="practice-metronome" type="checkbox" ${state.practiceMetronome ? "checked" : ""}> Metronome</label><label class="practice-loop"><input id="practice-count-in" type="checkbox" ${state.practiceCountIn ? "checked" : ""}> 1-bar count-in</label><label class="practice-loop"><input id="practice-loop" type="checkbox" ${state.practiceLoop ? "checked" : ""}> Repeat this section</label></div><p class="practice-tempo-note" id="practice-tempo-note">Measures ${startMeasure}–${endMeasure} at ${effective} BPM · ${state.practiceLoop ? "looping" : "single pass"} · <span id="practice-live-status">${state.playbackPaused ? "Paused" : state.playing && state.playback?.context !== "song" ? "Playing" : "Ready"}</span></p>${guide}${chartKind === "Guitar" && guitarMode(project) ? guitarPracticePanel(project, notes, startMeasure, endMeasure, chartOptions) : `<div class="practice-keyboard-slot">${instrumentPracticeChart(project, { ...chartOptions, firstMidi: 21, lastMidi: 108, kind: chartKind })}</div>`}<div class="practice-notes">${rows || `<div class="empty-notes">${project.notes.length ? "No notes in this section for the selected hand. Try Both hands or another measure range." : "Add notes in Studio to start practicing."}</div>`}</div>${pageControls}</section><aside class="practice-side"><section class="card practice-tip"><h2>Make it your practice</h2><p>Start slowly with one hand, then widen the measure range and try both hands. Turn on repeat to loop the selected passage. Use count-in before the loop starts and a metronome click on every beat.</p><p style="margin-top:10px">Playback uses bundled ${esc(project.playbackSound)} instrument samples, with synthesized tones as a fallback.</p><div class="practice-empty-actions"><button class="button" type="button" data-action="open-studio">Edit this score</button></div></section>${renderPracticeProgress(project)}</aside></div>`;
       }
       function renderCoachPanel(project) {
         const { maxMeasure, startMeasure, endMeasure, hand } = practiceRange(project);
@@ -2974,7 +3096,7 @@
         if (!project) {
           return `${commonHead("Your score studio", "Create or import a score to begin.")}<div class="card empty-state"><h2>No scores yet</h2><p>Create a score, import MusicXML, or analyze a page or recording.</p><div class="practice-empty-actions"><button class="button primary" type="button" data-action="new-project">Create a score</button><button class="button" type="button" data-action="open-analysis">Analyze a file</button></div></div>`;
         }
-        const maxMeasure = Math.max(project.measureCount, ...project.notes.map(note => note.measure), ...(project.rests || []).map(rest => rest.measure), 1);
+        const maxMeasure = measureCeiling(project, 1);
         const notesByMeasure = new Map();
         for (const note of project.notes) {
           if (!notesByMeasure.has(note.measure)) notesByMeasure.set(note.measure, []);
@@ -2989,7 +3111,8 @@
         const timeline = buildChordTimeline(project);
         const noteCount = project.notes.length;
         const lastDate = project.updatedAt ? new Date(project.updatedAt).toLocaleDateString() : "This device";
-        const measureCards = Array.from({ length: maxMeasure }, (_, index) => renderMeasure(project, index + 1, notesByMeasure, restsByMeasure)).join("");
+        const measureShared = measureRenderShared(project);
+        const measureCards = Array.from({ length: maxMeasure }, (_, index) => renderMeasure(project, index + 1, notesByMeasure, restsByMeasure, measureShared)).join("");
         const issueHtml = issues.length ? issues.map(issue => `<div class="notice-item ${issue.kind === "error" ? "error" : ""}"><span class="notice-mark">${issue.kind === "error" ? "!" : "•"}</span><span>${esc(issue.text)}</span></div>`).join("") : `<div class="notice-empty">No meter or instrument-range flags. This rule check is advisory, not a substitute for music-theory review.</div>`;
         const chordHtml = timeline.length ? timeline.map(item => `<span class="chord-chip"><b>m.${item.measure} · ${beatLabel(item.beat)}</b>&nbsp; ${esc(item.name)}</span>`).join("") : `<span class="notice-empty">No chord segments detected.</span>`;
         const confidenceScore = Number.isFinite(Number(project.analysis?.score)) ? `<span class="confidence-badge"><b>${esc(project.analysis?.word || SonoraReview.activationWord(project.analysis.score))}</b> · ${(Number(project.analysis.score) * 100).toFixed(1)}% average note activation</span>` : `<span class="confidence-badge">No AI activation score</span>`;
@@ -3013,7 +3136,7 @@
             </section>
             </div>
             <div class="side-stack">
-              <section class="card play-deck" aria-label="Music playback"><div class="card-head"><div><h2>Play &amp; practice</h2><p>Bundled instrument samples with a reliable look-ahead scheduler. Synth fills any gap.</p></div></div><div class="practice-bar"><button class="play-button" type="button" data-action="${synthSessionActive ? "stop" : "play"}">${playLabel}</button><button class="button" type="button" data-action="${synthSessionActive ? "stop" : "play"}" aria-label="Restart playback">↺</button><button class="button" type="button" data-action="${state.playbackPaused ? "resume" : "pause"}" id="play-pause" aria-label="${state.playbackPaused ? "Resume playback" : "Pause playback"}" ${synthSessionActive ? "" : "hidden"}>${state.playbackPaused ? "Resume" : "Pause"}</button><select class="speed-select" aria-label="Playback speed" id="play-speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option></select><select class="sound-select" aria-label="Playback sound" id="playback-sound">${PLAYBACK_SOUNDS.map(sound => `<option value="${sound}" ${project.playbackSound === sound ? "selected" : ""}>${sound}</option>`).join("")}</select><input class="volume-range" id="play-volume" type="range" min="0" max="1" step="0.02" value="0.85" aria-label="Playback volume"><span class="play-status" id="play-status">${state.playbackPaused ? "Paused" : state.playing && state.playback?.context !== "song" ? "Playing score…" : `${project.tempo} BPM · ${playbackEngineLabel(project.playbackSound)}`}</span></div><div class="playback-progress" role="progressbar" aria-label="Playback progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="job-progress-track"><span id="play-progress"></span></div><span class="playback-time" id="play-time">0:00 / 0:00</span></div>${practiceLoopStrip(project)}</section>
+              <section class="card play-deck" aria-label="Music playback"><div class="card-head"><div><h2>Play &amp; practice</h2><p>Bundled instrument samples with a reliable look-ahead scheduler. Synth fills any gap.</p></div></div><div class="practice-bar"><button class="play-button" type="button" data-action="${synthSessionActive ? "stop" : "play"}">${playLabel}</button><button class="button" type="button" data-action="${synthSessionActive ? "stop" : "play"}" aria-label="Restart playback">↺</button><button class="button" type="button" data-action="${state.playbackPaused ? "resume" : "pause"}" id="play-pause" aria-label="${state.playbackPaused ? "Resume playback" : "Pause playback"}" ${synthSessionActive ? "" : "hidden"}>${state.playbackPaused ? "Resume" : "Pause"}</button><select class="speed-select" aria-label="Playback speed" id="play-speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option></select><select class="sound-select" aria-label="Playback sound" id="playback-sound">${PLAYBACK_SOUNDS.map(sound => `<option value="${sound}" ${project.playbackSound === sound ? "selected" : ""}>${sound}</option>`).join("")}</select><input class="volume-range" id="play-volume" type="range" min="0" max="1" step="0.02" value="0.85" aria-label="Playback volume"><span class="play-status" id="play-status">${state.playbackPaused ? "Paused" : state.playing && state.playback?.context !== "song" ? "Playing score…" : `${project.tempo} BPM · ${playbackEngineLabel(project.playbackSound)}`}</span></div><div class="playback-progress" role="progressbar" aria-label="Playback progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="job-progress-track"><span id="play-progress"></span></div><span class="playback-time" id="play-time">0:00 / 0:00</span></div>${practiceLoopStrip(project)}</section>${renderStudioPiano(project, timeline, maxMeasure)}
               <section class="card notes-card" aria-label="Editable note list"><div class="card-head"><div><h2>Every note</h2><p>Edit pitch, timing, hand, fingering, and dynamics.</p></div><span class="note-count">${noteCount} total</span></div>${renderNotesTable(project)}${renderRestsTable(project)}<div class="notes-actions"><button class="button" type="button" data-action="add-note">＋ Add note</button><button class="button" type="button" data-action="add-chord">＋ Chord tone</button><button class="button" type="button" data-action="add-measure">＋ Measure</button><button class="button" type="button" data-action="squeeze-overflow">Squeeze overflow</button><button class="button" type="button" data-action="add-rest" data-duration="1">＋ Quarter rest</button><button class="button" type="button" data-action="add-rest" data-duration="1.5">＋ Dotted rest</button><button class="button" type="button" data-action="add-rest" data-duration="0.5">＋ Eighth rest</button><button class="button" type="button" data-action="add-rest" data-duration="0.25">＋ Sixteenth rest</button><button class="button" type="button" data-action="add-rest" data-duration="0.75">＋ Dotted eighth rest</button><button class="button" type="button" data-action="add-rest" data-duration="0.375">＋ Dotted sixteenth rest</button><button class="button" type="button" data-action="add-rest" data-duration="0.125">＋ Thirty-second rest</button><button class="button" type="button" data-action="add-rest" data-duration="0.0625">＋ Sixty-fourth rest</button><button class="button" type="button" data-action="add-rest" data-duration="3">＋ Dotted half rest</button><button class="button" type="button" data-action="add-rest" data-multibars="4">＋ 4-bar rest</button></div></section>
               <section class="card" aria-label="Chord chart"><div class="card-head"><div><h2>Chord chart</h2><p>Estimated from notes in this score</p></div></div><div class="harmony">${chordHtml}</div><div class="confidence-note">Chord labels are rule-based estimates, not a calibrated transcription. Open Songs for Easy, Medium, and Hard arrangements.</div></section>
               <section class="card" aria-label="AI confidence estimate"><div class="card-head"><div><h2>Analysis confidence</h2><p>Plain words for the model's average note activation.</p></div></div><div class="harmony">${confidenceScore}${keyEstimate}</div><div class="confidence-note">${esc(confidenceDescription)}${project.analysis?.notesScored ? ` · ${project.analysis.notesScored} notes scored` : ""}${keyEstimate ? " The key label is estimated from pitch-class profiles and is not a calibrated probability." : ""}</div>${reviewFlags ? `<div class="notice-list">${reviewFlags}</div>` : ""}</section>
@@ -3064,14 +3187,15 @@
         const guitarSong = state.songInstrument === "Guitar";
         state.songRenderedArrangement = { projectId: project.id, mode: state.songMode, project: arranged };
         const barBeats = beatsInBar(project);
-        const maxMeasure = Math.max(1, arranged.measureCount || 1, ...arranged.notes.map(note => note.measure || 1));
+        const maxMeasure = measureCeiling(arranged, 1);
         const notesByMeasure = new Map();
         for (const note of arranged.notes) {
           if (!notesByMeasure.has(note.measure)) notesByMeasure.set(note.measure, []);
           notesByMeasure.get(note.measure).push(note);
         }
         const shownMeasures = state.songShowAll ? maxMeasure : Math.min(maxMeasure, 48);
-        const measures = Array.from({ length: shownMeasures }, (_, index) => renderMeasure(arranged, index + 1, notesByMeasure, new Map())).join("");
+        const measureShared = measureRenderShared(arranged);
+        const measures = Array.from({ length: shownMeasures }, (_, index) => renderMeasure(arranged, index + 1, notesByMeasure, new Map(), measureShared)).join("");
         const songTab = guitarSong && state.songView !== "notation" ? renderGuitarTab(arranged, arranged.notes, { startMeasure: 1, endMeasure: shownMeasures }) : "";
         const songChordDiagrams = guitarSong ? guitarChordDiagrams(timeline) : "";
         const audioUrl = audioSourceFor(project);
@@ -3908,6 +4032,7 @@
           else button.removeAttribute("aria-current");
         });
         const project = current();
+        if (project) SonoraParts.ensureProjectParts(project);
         $("#view-root").innerHTML = state.view === "library" ? renderLibrary() : state.view === "practice" ? renderPractice(project) : state.view === "songs" || state.view === "discover" ? renderSongs() : renderStudio(project);
         $("#recent-projects").innerHTML = state.projects.slice(0, 8).map(item => `<button class="project-shortcut ${item.id === state.currentId ? "current" : ""}" type="button" data-shortcut="${esc(item.id)}" title="${esc(item.title)}"><span class="project-dot"></span>${esc(item.title)}</button>`).join("") || `<span class="project-shortcut">No scores yet</span>`;
         if (state.view === "songs" || state.view === "discover") hydrateSongAudio();
@@ -3957,7 +4082,7 @@
         const project = current();
         if (!project) return;
         snapshot();
-        project.measureCount = Math.max(project.measureCount, ...project.notes.map(note => note.measure), ...(project.rests || []).map(rest => rest.measure), 0) + 1;
+        project.measureCount = measureCeiling(project, 0) + 1;
         persist();
         render();
       }
@@ -4006,7 +4131,7 @@
           measure++;
           beat = 0;
         }
-        project.measureCount = Math.max(project.measureCount, ...project.rests.map(rest => rest.measure));
+        project.measureCount = measureCeiling(project, 0);
         persist(); render();
       }
       function mutateNote(id, field, rawValue) {
@@ -4118,7 +4243,7 @@
         snapshot();
         if (field === "instrument") applyProjectInstrument(project, value);
         else project[field] = value;
-        if (field === "meter") project.measureCount = Math.max(project.measureCount, ...project.notes.map(note => note.measure), 1);
+        if (field === "meter") project.measureCount = measureCeiling(project, 1);
         persist();
         render();
       }
@@ -4292,7 +4417,7 @@
           if (state.audio.state !== "running") throw new Error("Audio output is unavailable. Check the system output device and try again.");
           stopPlayback(false);
           const isPractice = state.view === "practice";
-          const maxMeasure = Math.max(project.measureCount, ...project.notes.map(note => note.measure), 1);
+          const maxMeasure = measureCeiling(project, 1);
           const startMeasure = isPractice ? Math.min(maxMeasure, Math.max(1, Number(state.practiceStart) || 1)) : 1;
           const endMeasure = isPractice ? Math.min(maxMeasure, Math.max(startMeasure, Number(state.practiceEnd) || maxMeasure)) : maxMeasure;
           const hand = isPractice && ["R", "L"].includes(state.practiceHand) ? state.practiceHand : "both";
@@ -4308,7 +4433,7 @@
           state.playStarted = startAt;
           const barBeats = beatsInBar(project);
           state.playbackStartBeat = (startMeasure - 1) * barBeats;
-          const maxNoteBeat = Math.max(...selectedNotes.map(note => (note.measure - 1) * barBeats + note.beat + note.duration));
+          const maxNoteBeat = maxOf(selectedNotes.map(note => (note.measure - 1) * barBeats + note.beat + note.duration), 0);
           state.playbackEndBeat = isPractice ? endMeasure * barBeats : Math.max(maxMeasure * barBeats, maxNoteBeat);
           state.playLength = (state.playbackEndBeat - state.playbackStartBeat) * secondsPerBeat;
           const master = createPlaybackMaster();
@@ -4446,9 +4571,12 @@
           try { source.disconnect(); noteGain.disconnect(); } catch (_) { /* already disconnected */ }
           const index = state.sources.indexOf(source);
           if (index !== -1) state.sources.splice(index, 1);
+          const gainIndex = state.sources.indexOf(noteGain);
+          if (gainIndex !== -1) state.sources.splice(gainIndex, 1);
         };
         source.start(startAt);
         source.stop(stopAt + (sample.sustained ? .05 : 0));
+        state.sources.push(noteGain);
         return [source];
       }
       function getAudioContext() {
@@ -4505,10 +4633,12 @@
         noteGain.gain.setTargetAtTime(.0001, releaseAt, sound === "Violin" ? .07 : .03);
         noteGain.connect(master);
         const sources = [];
+        sources.push(noteGain);
         let remainingPartials = partials.length;
         for (const [ratio, level, type] of partials) {
           const oscillator = context.createOscillator();
           const partialGain = context.createGain();
+          sources.push(partialGain);
           oscillator.type = type;
           oscillator.frequency.value = 440 * Math.pow(2, (midi - 69) / 12) * ratio;
           partialGain.gain.value = level;
@@ -4518,12 +4648,19 @@
             try { oscillator.disconnect(); partialGain.disconnect(); } catch (_) { /* already disconnected */ }
             const activeIndex = state.sources.indexOf(oscillator);
             if (activeIndex !== -1) state.sources.splice(activeIndex, 1);
-            if (--remainingPartials === 0) { try { noteGain.disconnect(); } catch (_) { /* already disconnected */ } }
+            const gainIndex = state.sources.indexOf(partialGain);
+            if (gainIndex !== -1) state.sources.splice(gainIndex, 1);
+            if (--remainingPartials === 0) {
+              try { noteGain.disconnect(); } catch (_) { /* already disconnected */ }
+              const gainIndex = state.sources.indexOf(noteGain);
+              if (gainIndex !== -1) state.sources.splice(gainIndex, 1);
+            }
           };
           oscillator.start(startAt);
           oscillator.stop(startAt + duration + .14);
           sources.push(oscillator);
         }
+        state.sources.push(...sources);
         return sources;
       }
       function scheduleMetronomeClick(when, accent, master) {
@@ -4576,17 +4713,18 @@
       function schedulePlaybackAhead() {
         const playback = state.playback;
         if (!state.playing || !playback || !state.audio || state.audio.state !== "running") return;
-        const horizon = state.audio.currentTime + 1.0;
+        // Shorten the look-ahead window when many voice nodes are still
+        // sounding so dense scores stay under the browser audio node limit.
+        const lookAhead = state.sources.length > 1400 ? 0.2 : state.sources.length > 700 ? 0.5 : 1.0;
+        const horizon = state.audio.currentTime + lookAhead;
         let scheduled = 0;
         try {
           while (playback.clicks && playback.clickIndex < playback.clicks.length && playback.clicks[playback.clickIndex].when <= horizon && scheduled < 24) {
-            if (state.sources.length >= 260) break;
             const click = playback.clicks[playback.clickIndex++];
             scheduleMetronomeClick(click.when, click.accent, playback.master);
             scheduled++;
           }
           while (playback.index < playback.events.length && playback.events[playback.index].when <= horizon && scheduled < 24) {
-            if (state.sources.length >= 260) break;
             schedulePlaybackEvent(playback.events[playback.index++], playback);
             scheduled++;
           }
@@ -4965,7 +5103,7 @@
           const barBeats = plan.barBeats;
           const secondsPerBeat = plan.secondsPerBeat;
           const startBeat = plan.startBeat;
-          const highestEnd = Math.max(...selected.map(note => (note.measure - 1) * barBeats + note.beat + note.duration));
+          const highestEnd = maxOf(selected.map(note => (note.measure - 1) * barBeats + note.beat + note.duration), 0);
           const endBeat = options.loop ? plan.endBeat : Math.max(plan.endBeat, highestEnd);
           const musicSeconds = Math.max(.1, (endBeat - startBeat) * secondsPerBeat);
           const rawTotalSeconds = Math.max(.1, plan.countInSeconds + musicSeconds);
@@ -4973,6 +5111,10 @@
             note,
             offsetSeconds: ((((note.measure - 1) * barBeats + note.beat) - startBeat) * secondsPerBeat)
           })).sort((a, b) => a.offsetSeconds - b.offsetSeconds);
+          // The scheduler only creates audio nodes for notes inside a short
+          // look-ahead window, so every note stays in the timeline without
+          // building thousands of Web Audio nodes at once.
+          const eventsToSchedule = rawEvents;
           const rawClicks = plan.clicks.filter(click => click.isCountIn || options.metronome);
           // Pause saves seconds from the start of the block. Resume rebuilds the
           // same plan and shifts the timeline so it continues from that point.
@@ -4980,7 +5122,7 @@
             countInSeconds: plan.countInSeconds,
             totalSeconds: rawTotalSeconds,
             elapsed: options._resumeElapsed,
-            events: rawEvents,
+            events: eventsToSchedule,
             clicks: rawClicks
           });
           if (timeline.finished) { showToast("Playback reached the end. Press Play to start again."); return; }
@@ -4995,11 +5137,19 @@
           state.playbackToken = token;
           const loopOptions = { ...options, loop: Boolean(options.loop) };
           delete loopOptions._resumeElapsed;
+          // Index notes by measure so the playhead highlight does not scan the
+          // whole score on every tick.
+          const notesByMeasure = new Map();
+          for (const note of selected) {
+            if (!notesByMeasure.has(note.measure)) notesByMeasure.set(note.measure, []);
+            notesByMeasure.get(note.measure).push(note);
+          }
           state.playback = {
-            token, context: options.context || "studio", project, notes: selected, inputNotes: notes, events, index: 0,
+            token, context: options.context || "studio", project, notes: selected, notesByMeasure, inputNotes: notes, events, index: 0,
             clicks, clickIndex: 0, startAt: musicStartAt, countInSeconds: plan.countInSeconds,
             secondsPerBeat, master, sound, totalSeconds, musicSeconds, loop: Boolean(options.loop),
-            plan, loopIndex: (options._loopPass || 0) + 1, startBeat, endBeat, options: loopOptions
+            plan, loopIndex: (options._loopPass || 0) + 1, startBeat, endBeat, options: loopOptions,
+            chordTimeline: buildChordTimeline(project)
           };
           state.playStarted = baseStart;
           state.playLength = totalSeconds;
@@ -5028,20 +5178,20 @@
         const project = current();
         if (!project?.notes.length) { showToast("Add or import notes before playing."); return; }
         const isPractice = state.view === "practice" && state.practiceTool === "section";
-        const maxMeasure = Math.max(1, project.measureCount, ...project.notes.map(note => note.measure));
+        const maxMeasure = measureCeiling(project, 1);
         const range = practiceRange(project);
-        const useRange = isPractice || state.practiceLoop;
-        const startMeasure = useRange ? range.startMeasure : 1;
-        const endMeasure = useRange ? range.endMeasure : maxMeasure;
+        const startMeasure = range.startMeasure;
+        const endMeasure = state.practiceLoop || isPractice ? range.endMeasure : maxMeasure;
         const hand = isPractice && ["R", "L"].includes(state.practiceHand) ? state.practiceHand : "both";
-        const notes = SonoraParts.audibleNotes(project).filter(note => hand === "both" || note.hand === hand);
+        const part = state.playbackPart || "all";
+        const notes = SonoraParts.audibleNotes(project).filter(note => (hand === "both" || note.hand === hand) && (part === "all" || String(note.part || "P1") === part));
         const speed = isPractice ? Number(state.practiceSpeed) : Number($("#play-speed")?.value || 1);
         await startPlayback(project, notes, {
           context: isPractice ? "practice" : "studio",
           speed,
           startMeasure,
           endMeasure,
-          loop: useRange && state.practiceLoop,
+          loop: state.practiceLoop,
           tempoOverride: state.practiceTempo,
           metronome: state.practiceMetronome,
           countIn: state.practiceCountIn,
@@ -5055,7 +5205,7 @@
         const cached = state.songRenderedArrangement;
         const arranged = cached && cached.projectId === project.id && cached.mode === state.songMode ? cached.project : arrangementProject(project, state.songMode);
         if (!arranged.notes.length) { showToast("No notes were generated for this mode. Try another mode or check the score."); return; }
-        const maxMeasure = Math.max(1, arranged.measureCount || 1, ...arranged.notes.map(note => note.measure || 1));
+        const maxMeasure = measureCeiling(arranged, 1);
         const songMaxMeasure = songLoopBounds(project).maxMeasure;
         const loopTimes = SonoraPractice.songLoopTimes({ meter: arranged.meter || project.meter, tempo: project.tempo, measureCount: Math.max(songMaxMeasure, maxMeasure), startMeasure: state.songLoopStart, endMeasure: state.songLoopEnd });
         const startMeasure = state.songLoop ? Math.min(maxMeasure, loopTimes.startMeasure) : 1;
@@ -5095,17 +5245,34 @@
         if (elapsed > musicTotal + .15) return;
         const measure = Math.max(1, Math.floor(beat / barBeats) + 1);
         const localBeat = Math.max(0, Math.min(barBeats - .0001, beat - (measure - 1) * barBeats));
-        const sounding = playback.notes.filter(note => note.measure === measure && localBeat >= note.beat - .001 && localBeat < note.beat + note.duration);
+        const measureNotes = playback.notesByMeasure ? (playback.notesByMeasure.get(measure) || []) : playback.notes;
+        const sounding = measureNotes.filter(note => note.measure === measure && localBeat >= note.beat - .001 && localBeat < note.beat + note.duration);
+        const nextBeat = measureNotes.reduce((best, note) => { const value = Number(note.beat) || 0; return value > localBeat + 1e-4 && value < best ? value : best; }, Infinity);
+        const nextNotes = Number.isFinite(nextBeat) ? measureNotes.filter(note => Math.abs((Number(note.beat) || 0) - nextBeat) < 1e-4 && !note.grace) : [];
+        const currentChord = state.showChordKeys && playback.chordTimeline ? chordAt(playback.chordTimeline, measure, localBeat) : null;
         const newestSounding = list => list.reduce((best, note) => ((note.measure - 1) * barBeats + (Number(note.beat) || 0)) > ((best.measure - 1) * barBeats + (Number(best.beat) || 0)) + 1e-6 ? note : best, list[0]);
+        const notesInLeadGroup = lead => (playback.notesByMeasure ? (playback.notesByMeasure.get(lead.measure) || []) : playback.notes)
+          .filter(note => note.measure === lead.measure && Math.abs((Number(note.beat) || 0) - (Number(lead.beat) || 0)) < 1e-4 && Boolean(note.grace) === Boolean(lead.grace));
+        // Update the highlight classes directly. Re-rendering the whole studio
+        // or practice page on every beat freezes the browser on large scores
+        // with thousands of notes and measures.
         if (playback.context === "practice" && state.view === "practice" && state.practiceTool === "section" && sounding.length) {
           const lead = newestSounding(sounding);
           const key = `${lead.measure}:${(Number(lead.beat) || 0).toFixed(4)}:${lead.grace ? "g" : "n"}`;
           if (state.practicePlayKey !== key) {
             state.practicePlayKey = key;
-            const stepNote = playback.notes.find(note => note.measure === lead.measure && Math.abs((Number(note.beat) || 0) - (Number(lead.beat) || 0)) < 1e-4 && Boolean(note.grace) === Boolean(lead.grace)) || lead;
+            const group = notesInLeadGroup(lead);
+            const stepNote = group[0] || lead;
             state.practiceFocusId = stepNote.id;
-            render();
-            return;
+            const groupIds = new Set(group.map(note => note.id));
+            $$(".practice-note.is-current").forEach(element => { if (element.dataset.noteId !== stepNote.id) element.classList.remove("is-current"); });
+            const row = document.querySelector(`[data-practice-note="${CSS.escape(stepNote.id)}"]`);
+            if (row) row.classList.add("is-current");
+            $$(".score-note.is-current-note").forEach(element => { if (!groupIds.has(element.dataset.noteId)) element.classList.remove("is-current-note"); });
+            for (const id of groupIds) {
+              const noteElement = document.querySelector(`.score-note[data-note-id="${CSS.escape(id)}"]`);
+              if (noteElement) noteElement.classList.add("is-current-note");
+            }
           }
         }
         if (playback.context !== "practice" && playback.context !== "song" && state.view === "studio" && sounding.length) {
@@ -5113,13 +5280,42 @@
           const key = `${lead.measure}:${(Number(lead.beat) || 0).toFixed(4)}:${lead.grace ? "g" : "n"}`;
           if (state.studioPlayKey !== key) {
             state.studioPlayKey = key;
-            state.selectedNoteIds = new Set(sounding.filter(note => note.measure === lead.measure && Math.abs((Number(note.beat) || 0) - (Number(lead.beat) || 0)) < 1e-4 && Boolean(note.grace) === Boolean(lead.grace)).map(note => note.id));
-            render();
-            return;
+            const ids = new Set(notesInLeadGroup(lead).map(note => note.id));
+            state.selectedNoteIds = ids;
+            $$(".score-note.is-selected").forEach(element => { if (!ids.has(element.dataset.noteId)) element.classList.remove("is-selected"); });
+            $$("tr.is-selected").forEach(element => { if (!ids.has(element.dataset.noteRow)) element.classList.remove("is-selected"); });
+            for (const id of ids) {
+              const noteElement = document.querySelector(`.score-note[data-note-id="${CSS.escape(id)}"]`);
+              if (noteElement) noteElement.classList.add("is-selected");
+              const tableRow = document.querySelector(`tr[data-note-row="${CSS.escape(id)}"]`);
+              if (tableRow) tableRow.classList.add("is-selected");
+            }
+          }
+        }
+        if (playback.context !== "song") {
+          playback.lastMeasure = measure;
+          playback.lastLocalBeat = localBeat;
+          if (playback.context === "studio" && measure !== playback.checkpointMeasure) {
+            playback.checkpointMeasure = measure;
+            savePlaybackCheckpoint(project?.id, measure, localBeat);
+            updateCheckpointStrip(project?.id);
+          }
+        }
+        const animateKeys = state.animatePiano !== false;
+        const chordName = currentChord?.name || "";
+        if (playback.lastChordName !== chordName) {
+          playback.lastChordName = chordName;
+          $$(".piano-key.chord-tone").forEach(element => element.classList.remove("chord-tone"));
+          if (currentChord) {
+            for (const midi of chordVoicingMidis(currentChord)) {
+              const key = document.querySelector(`[data-piano-midi="${midi}"]`);
+              if (key) key.classList.add("chord-tone");
+            }
           }
         }
         $$(".measure.playing").forEach(element => element.classList.remove("playing"));
         $$(".score-note.is-sounding, tr.is-sounding, .practice-note.active, .piano-key.active").forEach(element => element.classList.remove("is-sounding", "active"));
+        $$(".piano-key.key-next").forEach(element => element.classList.remove("key-next"));
         const measureElement = document.querySelector(`.measure[data-measure="${measure}"]`);
         if (measureElement) measureElement.classList.add("playing");
         for (const note of sounding) {
@@ -5130,10 +5326,35 @@
           const tableRow = document.querySelector(`tr[data-note-row="${CSS.escape(note.id)}"]`);
           if (tableRow) tableRow.classList.add("is-sounding");
           const midi = noteMidi(note.pitch);
-          if (midi != null) {
+          if (animateKeys && midi != null) {
             const pianoKey = document.querySelector(`[data-piano-midi="${midi}"]`);
             if (pianoKey) pianoKey.classList.add("active");
           }
+        }
+        if (animateKeys) {
+          for (const note of nextNotes) {
+            const midi = noteMidi(note.pitch);
+            if (midi == null) continue;
+            const pianoKey = document.querySelector(`[data-piano-midi="${midi}"]`);
+            if (pianoKey && !pianoKey.classList.contains("active")) pianoKey.classList.add("key-next");
+          }
+          const now = $("#piano-now");
+          if (now) {
+            const pressing = sounding.map(note => note.pitch).filter(Boolean);
+            const upcoming = nextNotes.map(note => note.pitch).filter(Boolean);
+            let text = pressing.length ? `Press now: ${pressing.join(" · ")}` : (upcoming.length ? `Get ready: ${upcoming.join(" · ")}` : "");
+            if (chordName) text = `${text ? `${text}  ·  ` : ""}Chord: ${chordName}`;
+            if (text) now.textContent = text;
+          }
+          const scroll = document.querySelector(".piano-keyboard-scroll");
+          const activeKey = document.querySelector(".piano-key.active");
+          if (scroll && activeKey) {
+            const left = activeKey.offsetLeft;
+            if (left < scroll.scrollLeft + 42 || left > scroll.scrollLeft + scroll.clientWidth - 84) scroll.scrollLeft = Math.max(0, left - scroll.clientWidth / 2);
+          }
+        } else if (chordName) {
+          const now = $("#piano-now");
+          if (now) now.textContent = `Chord: ${chordName}`;
         }
         const percent = musicTotal ? Math.min(100, Math.max(0, elapsed / musicTotal * 100)) : 0;
         if (playback.context === "song") {
@@ -5208,11 +5429,18 @@
         if (state.playback?.master) {
           try { state.playback.master.disconnect(); } catch (_) { /* already disconnected */ }
         }
+        if (state.playback && state.playback.context !== "song" && state.playback.lastMeasure) {
+          savePlaybackCheckpoint(state.playback.project?.id, state.playback.lastMeasure, state.playback.lastLocalBeat || 0);
+          updateCheckpointStrip(state.playback.project?.id);
+        }
         state.playing = false;
         state.practicePlayKey = null;
         state.studioPlayKey = null;
         state.playback = null;
         $$(".measure.playing, .score-note.is-sounding, tr.is-sounding, .practice-note.active, .piano-key.active").forEach(element => element.classList.remove("playing", "is-sounding", "active"));
+        $$(".piano-key.key-next").forEach(element => element.classList.remove("key-next"));
+        const pianoNow = $("#piano-now");
+        if (pianoNow) pianoNow.textContent = pianoNow.dataset.idle || "Press Play to see the keys to press.";
         const progress = $("#play-progress");
         if (progress) progress.style.width = "0%";
         const time = $("#play-time");
@@ -5325,6 +5553,18 @@
           else if (name === "toggle-fingering") { state.showFingering = !(state.showFingering !== false); persist(); render(); }
           else if (name === "toggle-dynamics") { state.showDynamics = !(state.showDynamics !== false); persist(); render(); }
           else if (name === "toggle-articulations") { state.showArticulations = !(state.showArticulations !== false); persist(); render(); }
+          else if (name === "toggle-chord-keys") { state.showChordKeys = !state.showChordKeys; persist(); render(); }
+          else if (name === "toggle-piano-animation") { state.animatePiano = !(state.animatePiano !== false); persist(); render(); }
+          else if (name === "resume-checkpoint") {
+            const project = current();
+            const checkpoint = project ? state.checkpoints?.[project.id] : null;
+            if (!project || !checkpoint) { showToast("No checkpoint saved for this score yet."); return; }
+            const maxMeasure = measureCeiling(project, 1);
+            state.practiceStart = Math.min(maxMeasure, Math.max(1, Number(checkpoint.measure) || 1));
+            if (state.practiceEnd && state.practiceEnd < state.practiceStart) state.practiceEnd = state.practiceStart;
+            render();
+            playPlayback();
+          }
           else if (name === "run-analysis") runAnalysis();
           else if (name === "find-note") focusNote(action.dataset.noteId);
           else if (name === "hide-review") { state.reviewHidden = true; render(); }
@@ -5462,6 +5702,7 @@
           render();
           return;
         }
+        if (input.id === "playback-part") { state.playbackPart = input.value || "all"; persist(); return; }
         if (input.id === "song-seek") { const audio = $("#song-audio"); if (audio && Number.isFinite(Number(input.value))) { audio.currentTime = Number(input.value); updateSongAudioUi(); } return; }
         if (input.id === "song-speed") { state.songSpeed = SonoraPractice.normalizeSpeed(input.value); const audio = $("#song-audio"); if (audio) audio.playbackRate = state.songSpeed; updateSongPlayerText(); return; }
         if (input.id === "song-loop") { state.songLoop = input.checked; updateSongPlayerText(); return; }
@@ -5487,7 +5728,7 @@
         if (["practice-start", "practice-end", "practice-hand", "practice-speed", "practice-loop", "practice-tempo", "practice-metronome", "practice-count-in"].includes(input.id)) {
           if (input.id === "practice-start" || input.id === "practice-end") {
             const project = current();
-            const maxMeasure = project ? Math.max(project.measureCount, ...project.notes.map(note => note.measure), 1) : 1;
+            const maxMeasure = project ? measureCeiling(project, 1) : 1;
             const rawValue = Number(input.value);
             if (!Number.isInteger(rawValue) || rawValue < 1 || rawValue > maxMeasure) {
               showToast(`Choose a measure between 1 and ${maxMeasure}.`);
@@ -5655,6 +5896,7 @@
         handleMidiInput(midi);
       });
       loadState();
+      loadCheckpoints();
       loadPracticeHistory();
       loadMidiPrefs();
       restoreSessionView();
